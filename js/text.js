@@ -6,6 +6,7 @@ const L = (en, it) => (getLang() === 'it' ? it : en);
 
 export const resName = (ctx, id) => (id === 'Coin' ? t('coin') : tr(ctx.cat.resources[id]) || id.replace(/^Bastion\.(Stock\.)?/, ''));
 export const facName = (ctx, type) => tr(ctx.cat.facilities[type]) || type;
+export const sizeName = (ctx, id) => tr(ctx.sys?.sizes.find((z) => z.id === id)) || id;
 export const creatureName = (ctx, id) => tr(ctx.cat.creatures[id]) || id;
 export const defenderName = (ctx, kind) => creatureName(ctx, ctx.cat.defenders[kind]?.creature);
 const amount = (ctx, res, n) => `${n > 0 ? '+' : ''}${num(n)} ${res === 'Coin' ? t('gp') : resName(ctx, res).toLowerCase()}`;
@@ -19,13 +20,28 @@ export function lineText(l, state, ctx) {
     case 'dug': return L(`Dug below (${num(l.cost)} gp).`, `Scavato sottoterra (${num(l.cost)} mo).`);
     case 'build': return l.days ? L(`Building a ${facName(ctx, l.type)}: ${l.days} days.`, `Si costruisce: ${facName(ctx, l.type)}, ${l.days} giorni.`) : L(`${facName(ctx, l.type)} built.`, `${facName(ctx, l.type)}: costruita.`);
     case 'built': return L(`${facName(ctx, l.type)} finished.`, `${facName(ctx, l.type)}: finita.`);
-    case 'enlarge': return L(`Enlarging the ${facName(ctx, l.type)}.`, `Si amplia: ${facName(ctx, l.type)}.`);
-    case 'enlarged': return L(`${facName(ctx, l.type)} enlarged (area ${l.area}).`, `${facName(ctx, l.type)} ampliata (area ${l.area}).`);
+    case 'enlarge': return l.size ? L(`Enlarging the ${facName(ctx, l.type)} to ${sizeName(ctx, l.size)}${l.days ? `: ${l.days} days` : ''}.`, `Si amplia: ${facName(ctx, l.type)}, a ${sizeName(ctx, l.size)}${l.days ? `, ${l.days} giorni` : ''}.`) : L(`Enlarging the ${facName(ctx, l.type)}.`, `Si amplia: ${facName(ctx, l.type)}.`);
+    case 'enlarged': return l.size ? L(`${facName(ctx, l.type)} enlarged: ${sizeName(ctx, l.size)}.`, `${facName(ctx, l.type)} ampliata: ${sizeName(ctx, l.size)}.`) : L(`${facName(ctx, l.type)} enlarged (area ${l.area}).`, `${facName(ctx, l.type)} ampliata (area ${l.area}).`);
     case 'demolished': return L(`${facName(ctx, l.type)} pulled down.`, `${facName(ctx, l.type)} demolita.`);
     case 'order': {
       const o = ctx.cat.facilities[l.type]?.orders[l.order];
-      return o ? L(`${facName(ctx, l.type)}: ${tr(o)}.`, `${facName(ctx, l.type)}: ${tr(o)}.`) : L(`${facName(ctx, l.type)} left idle.`, `${facName(ctx, l.type)} lasciata inattiva.`);
+      const x = l.option && o?.outcomes?.find((y) => y.id === l.option);
+      const more = x ? ` (${tr(x)}${l.days ? L(`, ${l.days} days`, `, ${l.days} giorni`) : ''})` : l.days ? L(` (${l.days} days)`, ` (${l.days} giorni)`) : '';
+      return o ? `${facName(ctx, l.type)}: ${tr(o)}${more}.` : L(`${facName(ctx, l.type)} left idle.`, `${facName(ctx, l.type)} lasciata inattiva.`);
     }
+    case 'orderDone': {
+      const o = ctx.cat.facilities[l.type]?.orders[l.order];
+      const got = Object.entries(l.got || {}).filter(([, n]) => n).map(([r, n]) => amount(ctx, r, n)).join(', ');
+      const check = l.roll !== undefined ? L(` Check: ${l.roll} against ${l.dc}, ${l.ok ? 'made it' : 'missed'}.`, ` Prova: ${l.roll} contro ${l.dc}, ${l.ok ? 'riuscita' : 'fallita'}.`) : '';
+      return `${L('Done', 'Fatto')}: ${facName(ctx, l.type)}, ${tr(o) || l.order}${l.label ? ` (${tr(l, 'label')})` : ''}.${check}${got ? ` ${got}.` : ''}`;
+    }
+    case 'orderStopped': return L(`${facName(ctx, l.type)} stops: the order cannot be paid again.`, `${facName(ctx, l.type)} si ferma: l’ordine non si può pagare di nuovo.`);
+    case 'tableRoll': return `${tr(l, 'name')}: ${l.dice} → ${l.roll}${l.label ? `: ${tr(l, 'label')}` : L(': no row', ': nessuna riga')}.${l.text && tr(l, 'text') ? ` ${tr(l, 'text')}` : ''}`;
+    case 'bookAttack': {
+      const mods = (l.mods || []).map((m) => `${facName(ctx, m.facility)} ${m.dice > 0 ? '+' : ''}${m.dice}`).join(', ');
+      return `${tr(l, 'label')}! ${L(`${l.n} d${l.sides}${mods ? ` (${mods})` : ''}: ${l.faces.join(', ') || 'none'}`, `${l.n} d${l.sides}${mods ? ` (${mods})` : ''}: ${l.faces.join(', ') || 'nessuno'}`)}. ${l.undefended ? L('No defenders: the attackers get in.', 'Nessun difensore: gli assalitori entrano.') : L(`${l.hits} show ${l.lose_on.join(' or ')}: ${l.lost} defender${l.lost === 1 ? '' : 's'} lost.`, `${l.hits} mostrano ${l.lose_on.join(' o ')}: ${l.lost} difensor${l.lost === 1 ? 'e perso' : 'i persi'}.`)}`;
+    }
+    case 'levelled': return L(`${charName(state, l.id)} is now level ${l.level}.`, `${charName(state, l.id)} ora è di livello ${l.level}.`);
     case 'hired': return L(`Hired a ${l.role === 'skilled' ? 'skilled' : 'untrained'} hireling at the ${facName(ctx, l.type)}.`, `Assunto un salariato ${l.role === 'skilled' ? 'qualificato' : 'non qualificato'}: ${facName(ctx, l.type)}.`);
     case 'assigned': return L('A hireling moved.', 'Un salariato si è spostato.');
     case 'dismissed': return L('A hireling dismissed.', 'Un salariato congedato.');

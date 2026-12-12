@@ -11,7 +11,7 @@
 import { newState as gbNewState, addUnit, step, around } from './glassbox/glassbox.js';
 import { seedFrom, rand, weighted } from './glassbox/rng.js';
 import { fingerprint as fp } from './glassbox/fingerprint.js';
-import { roll, die, average } from './dice.js';
+import { roll, die, average, parseAmount } from './dice.js';
 import { cmpTest } from './glassbox/glassbox.js';
 import { aboveState, belowState, buildGraph, tileWords, pieceArea, aKey, bKey, inBastion } from './places.js';
 import * as Dorf from './dorf/rules.js';
@@ -22,7 +22,7 @@ export const FORMAT = 'openbastion/1';
 export const DM = 'dm';
 export const SEASONS = ['spring', 'summer', 'autumn', 'winter'];
 const SEASON_VALUE = { spring: 0.75, summer: 1, autumn: 0.6, winter: 0.25 };
-const DM_ONLY = new Set(['advance', 'settings', 'adjust', 'character', 'give', 'event', 'raid', 'rename', 'location', 'forgive']);
+const DM_ONLY = new Set(['advance', 'settings', 'adjust', 'character', 'give', 'event', 'raid', 'rename', 'location', 'forgive', 'roll']);
 export const ACCOUNT = 0;
 
 export class CommandError extends Error {
@@ -54,7 +54,7 @@ export function createBastion(ctx, opts = {}) {
     day: 0,
     turn: 0,
     settings: { preset: opts.preset || 'keep', toggles: { ...(opts.toggles || {}) }, params: { ...(opts.params || {}) }, turnDays: opts.turnDays || null },
-    rules: { hash: ctx.hash, packages: ctx.packages.map((p) => ({ id: p.id, version: p.version, origin: p.origin })) },
+    rules: rulesRecord(ctx),
     characters: (opts.characters || []).map((c, i) => ({ id: c.id || `c${i + 1}`, name: c.name || `Character ${i + 1}`, player: c.player || '' })),
     above: { seed: `${seed}-above`, moves: [] },
     below: { seed: `${seed}-below`, moves: [] },
@@ -88,6 +88,177 @@ export function createBastion(ctx, opts = {}) {
   state.turnStart = { stores: { ...state.stores } };
   logLine(state, { t: 'founded', name: state.name });
   return state;
+}
+
+/**
+ * What a bastion remembers of its rules: the set's hash, and each package by id and version (a
+ * group's own package also by its own hash, so a save can ask for exactly that file again).
+ */
+export function rulesRecord(ctx) {
+  return { hash: ctx.hash, packages: ctx.packages.map((p) => ({ id: p.id, version: p.version, origin: p.origin, ...(p.origin !== 'shipped' && p.hash ? { hash: p.hash, name: p.name } : {}) })) };
+}
+
+// ---------------------------------------------------------------------------------------------
+// A bastion system from the group's own book (ctx.sys, RULES-FORMAT.md): sizes, level gates,
+// orders with outcomes, event tables, an attack rule. None of it runs when ctx.sys is null.
+
+/** A facility's size (its own, once enlarged, else its kind's). */
+export function sizeOf(ctx, f) {
+  const id = f.size || facDef(ctx, f)?.size;
+  return ctx.sys?.sizes.find((z) => z.id === id) || null;
+}
+
+/** The size a facility grows into next, or null. */
+export function nextSize(ctx, f) {
+  const sizes = ctx.sys?.sizes || [];
+  const cur = sizeOf(ctx, f);
+  const i = cur ? sizes.indexOf(cur) : -1;
+  return i >= 0 && i + 1 < sizes.length ? sizes[i + 1] : null;
+}
+
+/** A character's level (the system's starting level until the DM sets it). */
+export function levelOf(state, ctx, who) {
+  const c = state.characters.find((x) => x.id === who);
+  return c?.level ?? ctx.sys?.start_level ?? 1;
+}
+
+/** How many facilities of a category a character of `level` may have (Infinity: no limit). */
+export function allowance(ctx, level, category) {
+  const cat = ctx.sys?.categories[category];
+  if (!cat || !cat.counts) return Infinity;
+  let n = 0;
+  for (const row of ctx.sys.levels) if (row.level <= level) n = row.counts[category] ?? n;
+  return n;
+}
+
+/** Level gates: may `owner` have one more facility of `type`? { ok, why, level, have, may }. */
+export function gate(state, ctx, type, owner) {
+  if (!ctx.sys || ctx.toggles.gates === false || !owner || owner === DM) return { ok: true };
+  const def = ctx.cat.facilities[type];
+  const level = levelOf(state, ctx, owner);
+  if (def.level && level < def.level) return { ok: false, why: 'level', level, need: def.level };
+  const may = allowance(ctx, level, def.category);
+  if (may !== Infinity) {
+    const have = Object.values(state.facilities).filter((f) => f.owner === owner && facDef(ctx, f)?.category === def.category).length;
+    if (have >= may) return { ok: false, why: 'count', level, have, may, category: def.category };
+  }
+  return { ok: true };
+}
+
+/** The facilities that could take an order of `kind`. */
+const takes = (ctx, f, kind) => Object.values(facDef(ctx, f).orders).some((o) => o.kind === kind);
+
+/** Starts the order's work (pays what the chosen outcome costs). Returns false if it cannot pay. */
+function startTask(state, ctx, f, o, out, strict) {
+  try { pay(state, ctx, out?.costs || {}); } catch (e) { if (strict) throw e; return false; }
+  const days = out?.days ?? o.days ?? turnDays(state, ctx);
+  f.task = { order: o.id, option: out?.id || null, left: days };
+  return true;
+}
+
+/** An order's work is done: the check (if any), what it gives, then again or idle. */
+function finishTask(state, ctx, f, say) {
+  const def = facDef(ctx, f);
+  const o = def.orders[f.task.order];
+  const out = o?.outcomes?.find((x) => x.id === f.task.option) || null;
+  const line = { t: 'orderDone', fid: f.id, type: f.type, order: f.task.order, option: out?.id || null, label: out ? { en: out.name, ...(out.name_it ? { it: out.name_it } : {}) } : null, got: {} };
+  let ok = true;
+  if (out?.rollDice) {
+    line.roll = roll(state, out.rollDice);
+    line.dc = out.dc ?? 0;
+    ok = line.roll >= line.dc;
+    line.ok = ok;
+  }
+  for (const [res, a] of Object.entries(ok ? out?.gives || {} : out?.fails || {})) {
+    const n = roll(state, a);
+    state.stores[res] = Math.max(0, (state.stores[res] || 0) + n);
+    line.got[res] = n;
+  }
+  say(line);
+  if (ok) for (const [kind, a] of Object.entries(out?.defenders || {})) doEffect(state, ctx, { t: 'defendersJoin', id: kind, amount: a }, say);
+  if (o?.repeat && startTask(state, ctx, f, o, out, false)) return;
+  if (o?.repeat) say({ t: 'orderStopped', fid: f.id, type: f.type, order: o.id });
+  f.task = null;
+  f.order = null;
+}
+
+/** Each day: orders at work count down, and those done give what they make. Returns true if any ended. */
+function progressTasks(state, ctx) {
+  let changed = false;
+  for (const f of Object.values(state.facilities).sort(byId)) {
+    if (!f.task || !isReady(f)) continue;
+    f.task.left = Math.max(0, f.task.left - 1);
+    if (f.task.left) continue;
+    const before = f.order;
+    finishTask(state, ctx, f, (...ls) => { for (const l of ls) logLine(state, l); });
+    if (f.order !== before) changed = true;
+  }
+  return changed;
+}
+
+/** Does an event table roll at the end of this turn? */
+function tableDue(state, ctx, tb) {
+  switch (tb.when) {
+    case 'manual': return false;
+    case 'order_all':
+    case 'order_any': {
+      const able = Object.values(state.facilities).filter((f) => isReady(f) && takes(ctx, f, tb.order_kind));
+      const issued = able.filter((f) => state.issued?.[f.id] === tb.order_kind);
+      return tb.when === 'order_any' ? issued.length > 0 : able.length > 0 && issued.length === able.length;
+    }
+    default: return state.turn % (tb.every || 1) === 0;
+  }
+}
+
+/** Rolls on an event table and does what its row says. */
+function rollTable(state, ctx, tb, say) {
+  const r = roll(state, tb.dice);
+  const row = tb.rows.find((x) => r >= x.min && r <= x.max) || null;
+  say({ t: 'tableRoll', table: tb.id, name: { en: tb.name, ...(tb.name_it ? { it: tb.name_it } : {}) }, dice: tb.diceText, roll: r, label: row?.label || null, text: row?.text || null });
+  if (row) for (const x of row.effects) doEffect(state, ctx, x, say);
+}
+
+/**
+ * The attack rule of a bastion system, `dice`: roll a number of dice (its own, or the event row's,
+ * with each facility's modifier); every die that shows one of `lose_on` takes a defender; with no
+ * defenders, `undefended_damage` facilities are damaged instead. Returns log lines.
+ */
+export function bookAttack(state, ctx, dice = null) {
+  const A = ctx.sys?.attack;
+  if (!A || A.method === 'none') return [];
+  if (!ctx.toggles.attacks) return [{ t: 'attacksOff', id: 'book', label: { en: A.name || 'An attack', ...(A.name_it ? { it: A.name_it } : {}) } }];
+  if (A.method === 'sum') {
+    const a = ctx.script.attacks.find((x) => x.id === A.attackId);
+    return a ? attack(state, ctx, a) : [];
+  }
+  let n = roll(state, dice || A.count);
+  const mods = [];
+  for (const m of A.modifiers) {
+    const have = readyCount(state, m.facility);
+    if (!have) continue;
+    const k = m.dice * (m.each ? have : 1);
+    n += k;
+    mods.push({ facility: m.facility, dice: k });
+  }
+  n = Math.max(0, Math.round(n));
+  const faces = [];
+  for (let i = 0; i < n; i++) faces.push(die(state, A.sides));
+  const hits = faces.filter((x) => A.lose_on.includes(x)).length;
+  const had = Object.keys(state.defenders).length;
+  const lines = [];
+  const line = { t: 'bookAttack', label: { en: A.name || 'An attack', ...(A.name_it ? { it: A.name_it } : {}) }, n, sides: A.sides, faces, hits, lose_on: A.lose_on, mods, defenders: had, lost: 0, undefended: had === 0 };
+  lines.push(line);
+  const say = (...ls) => lines.push(...ls);
+  if (had) {
+    const pool = Object.values(state.defenders).sort(byId);
+    for (let i = 0; i < hits && pool.length; i++) {
+      const d = pool.splice(Math.floor(rand(state) * pool.length), 1)[0];
+      delete state.defenders[d.id];
+      line.lost++;
+    }
+  } else if (A.undefended_damage) doEffect(state, ctx, { t: 'damage', target: 'any', n: A.undefended_damage }, say);
+  state.flags.lastAttack = { turn: state.turn, id: 'book', lost: line.lost };
+  return lines;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -133,6 +304,7 @@ export const staffAt = (state, fid) => Object.values(state.staff).filter((s) => 
 
 /** Defenders the ready facilities can house. */
 export function housing(state, ctx) {
+  if (ctx.sys && !Object.values(ctx.cat.facilities).some((d) => d.houses)) return Infinity;
   let n = 0;
   for (const f of Object.values(state.facilities)) if (isReady(f)) n += (facDef(ctx, f).houses || 0) * areaOf(state, f);
   return n;
@@ -298,10 +470,14 @@ export function advance(state, ctx, days, opts = {}) {
     state.flags.drill = metric(ctx, w.s, 'Drill') > 0.5;
     state.flags.watch = metric(ctx, w.s, 'Watch') > 0.5;
     state.day++;
-    const changed = progressBuilding(state, ctx);
-    if (changed || state.day % turnDays(state, ctx) === 0) dematerialize(state, ctx, w);
+    let changed = progressBuilding(state, ctx);
+    // An order of a bastion system that is done today changes the stores: GlassBox's copy of them
+    // comes back first.
+    const finishing = !!ctx.sys && Object.values(state.facilities).some((f) => f.task && isReady(f) && f.task.left <= 1);
+    if (changed || finishing || state.day % turnDays(state, ctx) === 0) dematerialize(state, ctx, w);
+    if (ctx.sys && progressTasks(state, ctx)) changed = true;
     if (state.day % turnDays(state, ctx) === 0) ended.push(endTurn(state, ctx));
-    if (changed || ended.length && state.day % turnDays(state, ctx) === 0) w = materialize(state, ctx, opts);
+    if (changed || finishing || ended.length && state.day % turnDays(state, ctx) === 0) w = materialize(state, ctx, opts);
   }
   dematerialize(state, ctx, w);
   return ended;
@@ -340,7 +516,12 @@ function progressBuilding(state, ctx) {
     }
     if (f.pending) {
       f.pending.left = Math.max(0, f.pending.left - 1);
-      if (!f.pending.left) {
+      if (!f.pending.left && f.pending.size) {
+        f.size = f.pending.size;
+        logLine(state, { t: 'enlarged', fid: f.id, type: f.type, size: f.size });
+        f.pending = null;
+        changed = true;
+      } else if (!f.pending.left) {
         f.at.push(f.pending.at);
         logLine(state, { t: 'enlarged', fid: f.id, type: f.type, area: areaOf(state, f) });
         f.pending = null;
@@ -404,8 +585,8 @@ function endTurn(state, ctx) {
     state.stores['Bastion.Omens'] -= 1;
     foretell(state, ctx, say);
   }
-  // This turn's event.
-  if (ctx.toggles.events) {
+  // This turn's event. (A bastion system with no scripted events rolls its own tables instead.)
+  if (ctx.toggles.events && !(ctx.sys && !ctx.script.events.length)) {
     let ev = null;
     if (state.foretold) {
       ev = ctx.script.events.find((e) => e.id === state.foretold.event) || null;
@@ -413,6 +594,10 @@ function endTurn(state, ctx) {
     } else if (rand(state) < (E.event_chance ?? 0.5)) ev = pickEvent(state, ctx);
     if (ev) runEvent(state, ctx, ev, say);
     else say({ t: 'quiet' });
+  }
+  if (ctx.sys) {
+    if (ctx.toggles.events) for (const tb of ctx.sys.tables) if (tableDue(state, ctx, tb) && (tb.chance >= 1 || rand(state) < tb.chance)) rollTable(state, ctx, tb, say);
+    state.issued = {};
   }
   // Modifiers run out.
   state.modifiers = state.modifiers.filter((m) => {
@@ -690,6 +875,7 @@ function doEffect(state, ctx, x, say, scope = {}) {
       if (readyCount(state, 'prison') > 0) { state.stores['Bastion.Captives'] = (state.stores['Bastion.Captives'] || 0) + n; say({ t: 'captives', n }); } else say({ t: 'captivesFreed', n });
       break;
     }
+    case 'bookAttack': say(...bookAttack(state, ctx, x.dice)); break;
     case 'foretell': foretell(state, ctx, say); break;
     case 'rumour': say(rumour(state, ctx)); break;
     case 'note': say({ t: 'note', text: { en: x.text } }); break;
@@ -866,7 +1052,7 @@ export function digCost(ctx, kind) {
 }
 
 /** Can facility `type` be built at place `key` (above: a tile key, below: a piece key)? */
-export function canBuild(state, ctx, type, key) {
+export function canBuild(state, ctx, type, key, owner = null) {
   const def = ctx.cat.facilities[type];
   if (!def) return { ok: false, why: 'unknown' };
   if (facilityAt(state, key)) return { ok: false, why: 'taken' };
@@ -876,13 +1062,15 @@ export function canBuild(state, ctx, type, key) {
     const [q, r] = key.slice(2).split(',').map(Number);
     const t = aboveState(state.above).tiles[Dorf.key(q, r)];
     if (!t) return { ok: false, why: 'nothing' };
-    if (!tileWords(t).some((w) => def.seat.includes(w))) return { ok: false, why: 'seat' };
+    if (!def.seat.includes('any') && !tileWords(t).some((w) => def.seat.includes(w))) return { ok: false, why: 'seat' };
   } else {
     const p = belowState(state.below).pieces[Number(key.slice(2))];
-    if (!p || !def.seat.includes(p.kind)) return { ok: false, why: 'seat' };
+    if (!p || (!def.seat.includes(p.kind) && !(def.seat.includes('any') && (PIECES[p.kind]?.room || p.kind === 'stairs')))) return { ok: false, why: 'seat' };
   }
   if (def.unique && facilitiesOf(state, type).length) return { ok: false, why: 'unique' };
   for (const r of def.requires || []) if (!readyCount(state, r)) return { ok: false, why: 'requires', requires: r };
+  const g = gate(state, ctx, type, owner);
+  if (!g.ok) return g;
   return { ok: true };
 }
 
@@ -990,14 +1178,16 @@ function run(state, ctx, cmd, by) {
     }
     case 'build': {
       const def = ctx.cat.facilities[cmd.type] || fail('kind', 'Unknown facility');
-      const ok = canBuild(state, ctx, cmd.type, cmd.at);
-      if (!ok.ok) fail(ok.why, `Cannot build a ${def.name} there (${ok.why}${ok.requires ? `: needs ${ok.requires}` : ''})`, ok);
+      const owner = cmd.owner !== undefined ? cmd.owner : by === DM ? null : by;
+      if (by !== DM && owner !== by) fail('owner', 'Players build for themselves');
+      if (ctx.sys && owner && !state.characters.some((c) => c.id === owner)) fail('who', 'No such character');
+      const ok = canBuild(state, ctx, cmd.type, cmd.at, owner);
+      if (!ok.ok) fail(ok.why, ok.why === 'level' ? `A ${def.name} needs level ${ok.need} (this character is level ${ok.level})` : ok.why === 'count' ? `At level ${ok.level} a character may have ${ok.may} of these (they have ${ok.have})` : `Cannot build a ${def.name} there (${ok.why}${ok.requires ? `: needs ${ok.requires}` : ''})`, ok);
       pay(state, ctx, def.build);
       const id = `f${state.nextId++}`;
       const days = ctx.toggles.buildtime ? def.build.days || 0 : 0;
-      const owner = cmd.owner !== undefined ? cmd.owner : by === DM ? null : by;
       state.facilities[id] = { id, type: cmd.type, owner, view: cmd.at.startsWith('a:') ? 'above' : 'below', at: [cmd.at], status: days ? 'building' : 'ready', left: days, order: null, pending: null };
-      if (by !== DM && owner !== by) fail('owner', 'Players build for themselves');
+      if (ctx.sys) Object.assign(state.facilities[id], { size: def.size || null, task: null });
       say({ t: 'build', fid: id, type: cmd.type, days, by });
       break;
     }
@@ -1005,6 +1195,17 @@ function run(state, ctx, cmd, by) {
       const f = fac(cmd.fid);
       canTouch(state, f, by);
       if (f.status !== 'ready' || f.pending) fail('busy', 'Finish building it first');
+      if (ctx.sys?.sizes.length && !cmd.at) {
+        // A bastion system's facility grows into the next size.
+        const def = facDef(ctx, f);
+        if (ctx.sys.categories[def.category]?.enlarge === false) fail('fixed', 'Facilities of this kind are not enlarged');
+        const next = nextSize(ctx, f) || fail('max', 'It is as large as it gets');
+        pay(state, ctx, next.enlarge);
+        const days = ctx.toggles.buildtime ? next.enlarge.days || 0 : 0;
+        if (days) f.pending = { size: next.id, left: days }; else f.size = next.id;
+        say({ t: 'enlarge', fid: f.id, type: f.type, days, size: next.id, by });
+        break;
+      }
       if (!enlargeSpots(state, ctx, f).includes(cmd.at)) fail('fit', 'It cannot grow there');
       const def = facDef(ctx, f);
       pay(state, ctx, def.enlarge || def.build);
@@ -1030,6 +1231,19 @@ function run(state, ctx, cmd, by) {
       const def = facDef(ctx, f);
       if (cmd.order && !def.orders[cmd.order]) fail('order', 'Unknown order');
       f.order = cmd.order || null;
+      if (ctx.sys) {
+        // An order of a bastion system: the chosen outcome's cost now, its result when the work is done.
+        f.task = null;
+        if (f.order) {
+          const o = def.orders[f.order];
+          const out = o.outcomes?.length ? o.outcomes.find((x) => x.id === cmd.option) || (cmd.option ? fail('option', 'Not one of its outcomes') : o.outcomes[0]) : null;
+          startTask(state, ctx, f, o, out, true);
+          (state.issued ||= {})[f.id] = o.kind || null;
+          say({ t: 'order', fid: f.id, type: f.type, order: f.order, option: out?.id || null, days: f.task.left, by });
+          if (!f.task.left && isReady(f)) finishTask(state, ctx, f, say);
+          break;
+        }
+      }
       say({ t: 'order', fid: f.id, type: f.type, order: f.order, by });
       break;
     }
@@ -1181,6 +1395,13 @@ function run(state, ctx, cmd, by) {
         const c = state.characters.find((x) => x.id === cmd.rename.id) || fail('who', 'No such character');
         c.name = String(cmd.rename.name).slice(0, 40);
       }
+      if (cmd.level) {
+        const c = state.characters.find((x) => x.id === cmd.level.id) || fail('who', 'No such character');
+        const n = Math.round(Number(cmd.level.level));
+        if (!(n >= 0 && n <= 30)) fail('level', 'A level is 0 to 30');
+        c.level = n;
+        say({ t: 'levelled', id: c.id, level: n });
+      }
       break;
     }
     case 'give': {
@@ -1200,7 +1421,25 @@ function run(state, ctx, cmd, by) {
       delete state.current;
       break;
     }
+    case 'roll': {
+      const tb = ctx.sys?.tables.find((x) => x.id === cmd.table) || fail('notable', 'Unknown table');
+      const entry = { turn: state.turn, day: state.day, season: seasonOf(state, ctx), lines: [], stores: {}, ledger: {}, staged: true };
+      state.log.push(entry);
+      state.current = entry;
+      rollTable(state, ctx, tb, (...ls) => { entry.lines.push(...ls); lines.push(...ls); });
+      delete state.current;
+      break;
+    }
     case 'raid': {
+      if (cmd.book) {
+        if (!ctx.sys?.attack || ctx.sys.attack.method === 'none') fail('noattack', 'These rules have no attack rule');
+        const entry = { turn: state.turn, day: state.day, season: seasonOf(state, ctx), lines: [], stores: {}, ledger: {}, staged: true };
+        state.log.push(entry);
+        state.current = entry;
+        for (const l of bookAttack(state, ctx, cmd.dice ? parseAmount(String(cmd.dice)) : null)) { entry.lines.push(l); lines.push(l); }
+        delete state.current;
+        break;
+      }
       const a = ctx.script.attacks.find((x) => x.id === cmd.id) || fail('noattack', 'Unknown attack');
       const entry = { turn: state.turn, day: state.day, season: seasonOf(state, ctx), lines: [], stores: {}, ledger: {}, staged: true };
       state.log.push(entry);

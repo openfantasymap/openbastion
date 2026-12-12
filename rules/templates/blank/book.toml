@@ -1,0 +1,23 @@
+# Blank bastion rules
+#
+# Your group’s own rules: typed in by your group from a book you own, for your private use at your table. Share them only within your group; do not publish them.
+# Regole del vostro gruppo: inserite dal vostro gruppo da un libro che possedete, per uso privato al vostro tavolo. Condividetele solo nel gruppo; non pubblicatele.
+#
+# Written by OpenBastion's rules editor (menu › Rules › Your own rules). The editor writes
+# package.toml, params.toml, book.toml, book.gbx and attacks.bst; other files are kept as they are.
+
+category = []
+size = []
+level = []
+order_kind = []
+facility = []
+defender = []
+event_table = []
+
+[system]
+name = "Blank bastion rules"
+name_it = "Regole del bastione vuote"
+start_level = 1
+
+[attack_rule]
+method = "none"

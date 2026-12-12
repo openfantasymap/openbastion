@@ -1,0 +1,103 @@
+# Blank bastion rules
+#
+# Your group’s own rules: typed in by your group from a book you own, for your private use at your table. Share them only within your group; do not publish them.
+# Regole del vostro gruppo: inserite dal vostro gruppo da un libro che possedete, per uso privato al vostro tavolo. Condividetele solo nel gruppo; non pubblicatele.
+#
+# Written by OpenBastion's rules editor (menu › Rules › Your own rules). The editor writes
+# package.toml, params.toml, book.toml, book.gbx and attacks.bst; other files are kept as they are.
+id = "blank-rules"
+name = "Blank bastion rules"
+name_it = "Regole del bastione vuote"
+text = "Every section of a bastion system, with nothing in it: fill it in from your own book."
+kind = "bastion"
+version = "1.0.0"
+namespace = "Book"
+license = "Private: your group’s own rules, not for publication"
+original = false
+private = true
+notice = "Your group’s own rules: typed in by your group from a book you own, for your private use at your table. Share them only within your group; do not publish them."
+notice_it = "Regole del vostro gruppo: inserite dal vostro gruppo da un libro che possedete, per uso privato al vostro tavolo. Condividetele solo nel gruppo; non pubblicatele."
+requires = ["srd52-lite"]
+replaces = ["openbastion"]
+params = "params.toml"
+scripts = ["book.gbx"]
+catalogues = ["book.toml"]
+
+[engine]
+turn_days = $turn_days
+event_chance = 0
+threat_xp = 25
+fortune = [0.8, 0.9, 1, 1, 1.1, 1.2]
+tile_cost = $tile_cost
+village_cost = $village_cost
+dig_cost_per_cell = $dig_cost_per_cell
+storage_base = 1000000
+repair_share = 0.25
+start_season_day = 90
+
+[engine.start]
+"Coin" = $start_coin
+
+[[preset]]
+id = "standard"
+name = "As written"
+name_it = "Come scritto"
+text = "The rules as your group typed them in."
+text_it = "Le regole come le ha inserite il vostro gruppo."
+[preset.params]
+
+[[toggle]]
+id = "gates"
+name = "Level gates"
+name_it = "Livelli richiesti"
+default = true
+text = "Facilities need a character level, and the level table limits how many of a category a character may have."
+text_it = "Le strutture richiedono un livello del personaggio, e la tabella dei livelli limita quante di una categoria ne può avere."
+
+[[toggle]]
+id = "events"
+name = "Events"
+name_it = "Eventi"
+default = true
+text = "The event tables roll when their condition holds."
+text_it = "Le tabelle degli eventi si tirano quando vale la loro condizione."
+
+[[toggle]]
+id = "attacks"
+name = "Attacks"
+name_it = "Attacchi"
+default = false
+text = "Attacks are fought out with the attack rule."
+text_it = "Gli attacchi si risolvono con la regola degli attacchi."
+
+[[toggle]]
+id = "costs"
+name = "Costs"
+name_it = "Costi"
+default = true
+text = "Building, enlarging and orders cost what the rules say. Off: everything is free (a sandbox)."
+text_it = "Costruire, ampliare e dare ordini costa quanto dicono le regole. Spento: tutto è gratis (una sabbiera)."
+
+[[toggle]]
+id = "buildtime"
+name = "Construction takes time"
+name_it = "Costruire richiede tempo"
+default = true
+text = "Building and enlarging take the days the rules say. Off: done at once."
+text_it = "Costruire e ampliare richiedono i giorni indicati. Spento: fatto subito."
+
+[[toggle]]
+id = "approve"
+name = "The Dungeon Master approves orders"
+name_it = "Il Master approva gli ordini"
+default = false
+text = "Online: players’ orders wait for the Dungeon Master to accept them."
+text_it = "Online: gli ordini dei giocatori attendono che il Master li accetti."
+
+[[toggle]]
+id = "party"
+name = "Party play"
+name_it = "Gioco di gruppo"
+default = false
+text = "Several characters, each with their own facilities and orders; online rooms."
+text_it = "Più personaggi, ognuno con le sue strutture e i suoi ordini; stanze online."

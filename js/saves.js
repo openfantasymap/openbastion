@@ -6,6 +6,7 @@
 // (its files) when the bastion runs one, so the save works on another device; the shipped rules
 // are not copied (the game has them).
 import { FORMAT } from './engine.js';
+import { packageHash, packageId } from './package.js';
 
 export const SAVE_FORMAT = 'openbastion-save/1';
 
@@ -57,4 +58,25 @@ export function forgetSave(store, id) {
     store.removeItem(`${KEY}.${id}`);
     store.setItem(LIST, JSON.stringify(listSaves(store).filter((x) => x.id !== id)));
   } catch { /* nothing to forget */ }
+}
+
+/** The packages a bastion was played with that the game does not ship: [{ id, version, hash? }]. */
+export function rulesNeeded(state) {
+  return (state.rules?.packages || []).filter((p) => p.origin && p.origin !== 'shipped');
+}
+
+/**
+ * Finds, among candidate packages ([{ dir, files }]: the save's own, the library's, a file the
+ * player chose), the ones a bastion needs, by id and (when the save recorded it) by hash. Returns
+ * { packages, missing }: a save whose rules are missing is never opened with other rules.
+ */
+export function bindRules(state, candidates = []) {
+  const packages = [];
+  const missing = [];
+  for (const need of rulesNeeded(state)) {
+    const hit = candidates.find((c) => c?.files && packageId(c) === need.id && (!need.hash || packageHash(c) === need.hash));
+    if (hit) packages.push({ dir: hit.dir, files: hit.files });
+    else missing.push(need);
+  }
+  return { packages, missing };
 }

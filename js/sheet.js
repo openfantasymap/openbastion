@@ -2,9 +2,9 @@
 // defence, what waits) and the turn log after it. A pure function of the bastion, so the tests
 // render it too; style.css's print rules lay it out for paper, in black and white.
 import { t, tr, num, getLang } from './i18n.js';
-import { lineText, resName, facName, defenderName, charName } from './text.js';
+import { lineText, resName, facName, defenderName, charName, sizeName } from './text.js';
 import { abovePlan, belowPlan } from './plan.js';
-import { defenseOf, areaOf, staffAt, staffRoom, facDef, seasonOf, turnDays, housing, storageCap } from './engine.js';
+import { defenseOf, areaOf, staffAt, staffRoom, facDef, seasonOf, turnDays, housing, storageCap, sizeOf, levelOf } from './engine.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const L = (en, it) => (getLang() === 'it' ? it : en);
@@ -21,6 +21,8 @@ export function sheetHTML(state, ctx, { images = {}, turns = 12 } = {}) {
   const byKind = {};
   for (const d of Object.values(state.defenders)) byKind[d.kind] = (byKind[d.kind] || 0) + 1;
   const original = ctx.packages.every((p) => p.origin === 'shipped');
+  const own = ctx.packages.filter((p) => p.private);
+  const sys = ctx.sys;
   const rows = (list) => list.join('');
   // Plans drawn in black and white (js/plan.js); a picture may be given instead.
   const map = (src, svg, label, cls) => `<figure class="sh-map ${cls}">${src ? `<img src="${src}" alt="${esc(label)}">` : svg ? `<div class="sh-plan">${svg}</div>` : `<div class="sh-noimg">${esc(label)}</div>`}<figcaption>${esc(label)}</figcaption></figure>`;
@@ -42,7 +44,7 @@ export function sheetHTML(state, ctx, { images = {}, turns = 12 } = {}) {
     <div class="sh-cols">
       <section>
         <h2>${L('Facilities', 'Strutture')} (${facs.length})</h2>
-        <table class="sh-table"><thead><tr><th>${L('Facility', 'Struttura')}</th><th>${t('size')}</th><th>${t('order')}</th><th>${t('staff')}</th><th>${t('status')}</th></tr></thead><tbody>
+        ${sys ? bookTable(state, ctx, facs, status) : `<table class="sh-table"><thead><tr><th>${L('Facility', 'Struttura')}</th><th>${t('size')}</th><th>${t('order')}</th><th>${t('staff')}</th><th>${t('status')}</th></tr></thead><tbody>
         ${rows(facs.map((f) => {
           const d = facDef(ctx, f);
           const room = staffRoom(state, ctx, f);
@@ -50,7 +52,8 @@ export function sheetHTML(state, ctx, { images = {}, turns = 12 } = {}) {
           const st = ['skilled', 'untrained'].filter((r) => room[r]).map((r) => `${at.filter((s) => s.role === r).length}/${room[r]} ${t(r)}`).join(', ') || '—';
           return `<tr><td>${esc(tr(d))}${f.owner ? ` <small>(${esc(charName(state, f.owner))})</small>` : ''}<br><small>${f.view === 'above' ? t('above') : t('below')}</small></td><td>${areaOf(state, f)}</td><td>${esc(f.order ? tr(d.orders[f.order]) : '—')}</td><td>${st}</td><td>${esc(status(f))}</td></tr>`;
         }))}
-        </tbody></table>
+        </tbody></table>`}
+        ${sys && state.characters.length ? `<p><small>${esc(state.characters.map((c) => `${c.name}: ${L('level', 'livello')} ${levelOf(state, ctx, c.id)}`).join(' · '))}</small></p>` : ''}
         <h2>${L('Hirelings', 'Salariati')}</h2>
         <p>${L('Skilled', 'Qualificati')} ${people.filter((s) => s.role === 'skilled').length} · ${L('untrained', 'non qualificati')} ${people.filter((s) => s.role === 'untrained').length} · ${L('without a post', 'senza posto')} ${people.filter((s) => !s.at).length} · ${L('pay', 'paga')} ${num(wages)} ${t('gp')}/${L('day', 'giorno')}</p>
       </section>
@@ -69,6 +72,7 @@ export function sheetHTML(state, ctx, { images = {}, turns = 12 } = {}) {
       </section>
     </div>
     <footer class="sh-foot">
+      ${own.length ? `<p class="sh-own"><b>${L('Rules: your group’s own (private).', 'Regole: del vostro gruppo (private).')}</b> ${esc(L(own[0].notice || '', own[0].notice_it || own[0].notice || ''))}</p>` : ''}
       <p>${original ? L('Rules: the original OpenBastion rules (GlassBox packages written for this game).', 'Regole: le regole originali di OpenBastion (pacchetti GlassBox scritti per questo gioco).') : L('Rules: the group’s own rules package, loaded by the group and its own responsibility.', 'Regole: un pacchetto di regole del gruppo, caricato dal gruppo e sotto la sua responsabilità.')} ${esc(ctx.packages.map((p) => `${tr(p)} ${p.version}`).join(' + '))}.</p>
       ${ctx.attribution.map((a) => `<p class="sh-attr">${esc(a)}</p>`).join('')}
     </footer>
@@ -81,4 +85,24 @@ export function sheetHTML(state, ctx, { images = {}, turns = 12 } = {}) {
       ${Object.keys(e.stores || {}).length ? `<p class="sh-delta">${esc(Object.entries(e.stores).filter(([k]) => !k.includes('Switch')).map(([k, v]) => `${resName(ctx, k)} ${v > 0 ? '+' : ''}${num(v)}`).join(' · '))}</p>` : ''}</div>`).join('') : `<p>${t('noLog')}</p>`}
   </section>
 </article>`;
+}
+
+/** The facilities of a bastion system: category and level, size, order and its work, hirelings. */
+function bookTable(state, ctx, facs, status) {
+  const L = (en, it) => (getLang() === 'it' ? it : en);
+  const unit = tr(ctx.sys, 'space_unit') || '';
+  return `<table class="sh-table"><thead><tr><th>${L('Facility', 'Struttura')}</th><th>${L('Category', 'Categoria')}</th><th>${t('size')}</th><th>${t('order')}</th><th>${L('Hirelings', 'Salariati')}</th><th>${t('status')}</th></tr></thead><tbody>
+  ${facs.map((f) => {
+    const d = facDef(ctx, f);
+    const z = sizeOf(ctx, f);
+    const o = f.order && d.orders[f.order];
+    const x = o && f.task?.option ? o.outcomes?.find((y) => y.id === f.task.option) : null;
+    const cat = ctx.sys.categories[d.category];
+    return `<tr><td>${esc(tr(d))}${f.owner ? ` <small>(${esc(charName(state, f.owner))})</small>` : ''}${d.source ? `<br><small>${esc(d.source)}</small>` : ''}</td>
+      <td>${esc(cat ? tr(cat) : '—')}${d.level ? ` <small>${L('lv', 'liv')} ${d.level}</small>` : ''}</td>
+      <td>${z ? `${esc(sizeName(ctx, z.id))}${z.space ? ` <small>${z.space} ${esc(unit)}</small>` : ''}` : '—'}</td>
+      <td>${o ? `${esc(tr(o))}${x ? ` <small>(${esc(tr(x))})</small>` : ''}${f.task ? ` <small>${L(`${f.task.left} days left`, `mancano ${f.task.left} giorni`)}</small>` : ''}` : '—'}<br><small>${esc(Object.values(d.orders).map((y) => tr(y)).join(', '))}</small></td>
+      <td>${d.hirelings || 0}</td><td>${esc(status(f))}</td></tr>`;
+  }).join('')}
+  </tbody></table>`;
 }

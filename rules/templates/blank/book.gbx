@@ -1,0 +1,2 @@
+# Blank bastion rules: GlassBox rules for the facilities' units (written by the editor).
+# A facility at work counts a day of its order's kind (log Order.<kind>), which a world host may read.

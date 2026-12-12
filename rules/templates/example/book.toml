@@ -1,0 +1,311 @@
+# Example Keep rules
+#
+# Your group’s own rules: typed in by your group from a book you own, for your private use at your table. Share them only within your group; do not publish them.
+# Regole del vostro gruppo: inserite dal vostro gruppo da un libro che possedete, per uso privato al vostro tavolo. Condividetele solo nel gruppo; non pubblicatele.
+#
+# Written by OpenBastion's rules editor (menu › Rules › Your own rules). The editor writes
+# package.toml, params.toml, book.toml, book.gbx and attacks.bst; other files are kept as they are.
+
+[system]
+name = "Example Keep rules"
+name_it = "Regole della Rocca d’esempio"
+space_unit = "flagstones"
+start_level = 1
+source = "Invented for OpenBastion’s documentation and tests: not taken from any book."
+
+[[category]]
+id = "common"
+name = "Common"
+name_it = "Comune"
+text = "Built with coin and time; any character may have as many as they can pay for."
+counts = false
+acquire = "build"
+enlarge = true
+
+[[category]]
+id = "rare"
+name = "Rare"
+name_it = "Rara"
+text = "Granted as characters rise in level; the level table says how many."
+counts = true
+acquire = "grant"
+enlarge = false
+
+[[size]]
+id = "nook"
+name = "Nook"
+name_it = "Angolo"
+space = 4
+build = { Coin = 50, days = 5 }
+enlarge = { days = 0 }
+
+[[size]]
+id = "hall"
+name = "Hall"
+name_it = "Sala"
+space = 9
+build = { Coin = 120, days = 10 }
+enlarge = { Coin = 80, days = 7 }
+
+[[size]]
+id = "wing"
+name = "Wing"
+name_it = "Ala"
+space = 16
+build = { Coin = 250, days = 20 }
+enlarge = { Coin = 150, days = 14 }
+
+[[level]]
+level = 1
+counts = { rare = 0 }
+
+[[level]]
+level = 3
+counts = { rare = 1 }
+
+[[level]]
+level = 6
+counts = { rare = 2 }
+
+[[level]]
+level = 10
+counts = { rare = 3 }
+
+[[order_kind]]
+id = "craft"
+name = "Craft"
+name_it = "Fabbrica"
+
+[[order_kind]]
+id = "harvest"
+name = "Harvest"
+name_it = "Raccogli"
+
+[[order_kind]]
+id = "maintain"
+name = "Maintain"
+name_it = "Mantieni"
+
+[[order_kind]]
+id = "recruit"
+name = "Recruit"
+name_it = "Recluta"
+
+[[order_kind]]
+id = "research"
+name = "Research"
+name_it = "Ricerca"
+
+[[order_kind]]
+id = "trade"
+name = "Trade"
+name_it = "Commercia"
+
+[[facility]]
+id = "lantern-loft"
+name = "Lantern Loft"
+name_it = "Soffitta delle lanterne"
+text = "A draughty attic where oil is pressed and lanterns are blown."
+category = "common"
+size = "nook"
+hirelings = 1
+notes = "Example only: an invented facility."
+source = "Example Keep rules, sheet 1"
+where = "either"
+seat = ["any"]
+  [[facility.order]]
+  id = "craft"
+  name = "Craft"
+  name_it = "Fabbrica"
+  kind = "craft"
+    [[facility.order.outcome]]
+    id = "lamp-oil"
+    name = "Lamp oil"
+    name_it = "Olio per lanterne"
+    give = { "Book.lamp-oil" = 2 }
+    cost = { Coin = 5 }
+    [[facility.order.outcome]]
+    id = "glass-lantern"
+    name = "Glass lantern"
+    name_it = "Lanterna di vetro"
+    text = "The glassblower rolls; on a miss only oil is left."
+    give = { "Book.lantern" = 1 }
+    cost = { Coin = 10 }
+    roll = "1d20"
+    dc = 8
+    fail = { "Book.lamp-oil" = 1 }
+
+[[facility]]
+id = "moss-cellar"
+name = "Moss Cellar"
+name_it = "Cantina del muschio"
+text = "Damp vaults where glowmoss grows on the walls."
+category = "common"
+size = "nook"
+hirelings = 2
+source = "Example Keep rules, sheet 1"
+where = "either"
+seat = ["any"]
+  [[facility.order]]
+  id = "harvest"
+  name = "Harvest"
+  name_it = "Raccogli"
+  kind = "harvest"
+  repeat = true
+    [[facility.order.outcome]]
+    id = "glowmoss"
+    name = "Glowmoss"
+    name_it = "Muschio lucente"
+    give = { "Book.moss" = "1d4+1" }
+  [[facility.order]]
+  id = "sell-at-the-fair"
+  name = "Sell at the fair"
+  name_it = "Vendi alla fiera"
+  kind = "trade"
+  days = 3
+    [[facility.order.outcome]]
+    id = "a-stall-at-the-fair"
+    name = "A stall at the fair"
+    name_it = "Un banco alla fiera"
+    give = { Coin = "2d6" }
+  [[facility.order]]
+  id = "maintain"
+  name = "Maintain"
+  name_it = "Mantieni"
+  kind = "maintain"
+
+[[facility]]
+id = "pigeon-cote"
+name = "Pigeon Cote"
+name_it = "Piccionaia"
+text = "Birds that fly to every market town and back."
+category = "rare"
+level = 3
+size = "nook"
+hirelings = 1
+source = "Example Keep rules, sheet 2"
+where = "either"
+seat = ["any"]
+  [[facility.order]]
+  id = "research"
+  name = "Research"
+  name_it = "Ricerca"
+  kind = "research"
+  days = 3
+    [[facility.order.outcome]]
+    id = "tidings"
+    name = "Tidings"
+    name_it = "Notizie"
+    give = { "Book.tidings" = 1 }
+  [[facility.order]]
+  id = "recruit"
+  name = "Recruit"
+  name_it = "Recluta"
+  kind = "recruit"
+    [[facility.order.outcome]]
+    id = "call-a-watcher"
+    name = "Call a watcher"
+    name_it = "Chiama una vedetta"
+    cost = { Coin = 20 }
+    defenders = { watcher = 1 }
+  [[facility.order]]
+  id = "maintain"
+  name = "Maintain"
+  name_it = "Mantieni"
+  kind = "maintain"
+
+[[facility]]
+id = "bell-tower"
+name = "Bell Tower"
+name_it = "Torre campanaria"
+text = "Its bell warns the keep: an attack rolls one die fewer."
+category = "rare"
+level = 6
+size = "hall"
+hirelings = 2
+source = "Example Keep rules, sheet 2"
+where = "either"
+seat = ["any"]
+  [[facility.order]]
+  id = "ring-the-hours"
+  name = "Ring the hours"
+  name_it = "Suona le ore"
+  kind = "maintain"
+  repeat = true
+
+[[defender]]
+id = "watcher"
+creature = "srd.guard"
+hire = 15
+recruit = false
+name = "Watcher"
+name_it = "Vedetta"
+
+[[event_table]]
+id = "keep-happenings"
+name = "Keep happenings"
+name_it = "Fatti della rocca"
+dice = "1d20"
+when = "turn"
+  [[event_table.row]]
+  min = 1
+  max = 10
+  label = "All quiet"
+  label_it = "Tutto tranquillo"
+  [[event_table.row]]
+  min = 11
+  max = 14
+  label = "A peddler stops by"
+  label_it = "Passa un venditore ambulante"
+  text = "He pays well for a night’s lodging."
+  give = { Coin = "1d6*5" }
+  [[event_table.row]]
+  min = 15
+  max = 17
+  label = "The roof leaks"
+  label_it = "Il tetto perde"
+  damage = 1
+  [[event_table.row]]
+  min = 18
+  max = 19
+  label = "A wandering musician"
+  label_it = "Un musico girovago"
+  give = { "Book.tidings" = 1 }
+  [[event_table.row]]
+  min = 20
+  max = 20
+  label = "Raiders!"
+  label_it = "Predoni!"
+  attack = true
+  attack_dice = "1d4+2"
+
+[[event_table]]
+id = "spring-cleaning"
+name = "Spring cleaning"
+name_it = "Pulizie di primavera"
+dice = "1d6"
+when = "order_all"
+order_kind = "maintain"
+  [[event_table.row]]
+  min = 1
+  max = 2
+  label = "A forgotten purse"
+  label_it = "Una borsa dimenticata"
+  give = { Coin = "3d6" }
+  [[event_table.row]]
+  min = 3
+  max = 6
+  label = "Only dust"
+  label_it = "Solo polvere"
+
+[attack_rule]
+method = "dice"
+name = "Raiders at the gate"
+name_it = "Predoni alla porta"
+dice = 4
+sides = 6
+lose_on = [1]
+undefended_damage = 1
+  [[attack_rule.modifier]]
+  facility = "bell-tower"
+  dice = -1

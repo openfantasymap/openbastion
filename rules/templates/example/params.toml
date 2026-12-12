@@ -1,0 +1,6 @@
+# Example Keep rules: numbers the Dungeon Master may change (menu › Presets and switches).
+turn_days = 7
+start_coin = 300
+tile_cost = 10
+village_cost = 25
+dig_cost_per_cell = 2

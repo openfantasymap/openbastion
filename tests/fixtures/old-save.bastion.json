@@ -1,0 +1,690 @@
+{
+ "note": "A save made before the bring-your-own-book rules existed (commit 327a215), with the commands that follow it and the fingerprints they gave then.",
+ "save": {
+  "format": "openbastion-save/1",
+  "savedAt": "2026-12-01T00:00:00.000Z",
+  "state": {
+   "format": "openbastion/1",
+   "id": "b1rqocu7",
+   "name": "Oldhold",
+   "seed": "oldsave",
+   "rng": 2389657890,
+   "location": {
+    "world": "",
+    "place": "",
+    "lon": null,
+    "lat": null
+   },
+   "day": 37,
+   "turn": 3,
+   "settings": {
+    "preset": "keep",
+    "toggles": {},
+    "params": {},
+    "turnDays": null
+   },
+   "rules": {
+    "hash": "b207f5b9",
+    "packages": [
+     {
+      "id": "srd52-lite",
+      "version": "1.0.0",
+      "origin": "shipped"
+     },
+     {
+      "id": "openbastion",
+      "version": "1.0.0",
+      "origin": "shipped"
+     }
+    ]
+   },
+   "characters": [
+    {
+     "id": "c1",
+     "name": "Kara",
+     "player": ""
+    }
+   ],
+   "above": {
+    "seed": "oldsave-above",
+    "moves": [
+     {
+      "kind": {
+       "base": "grass",
+       "feature": "field"
+      },
+      "q": 1,
+      "r": 0,
+      "rot": 0
+     },
+     {
+      "kind": {
+       "base": "grass",
+       "feature": "village"
+      },
+      "q": 0,
+      "r": 1,
+      "rot": 0
+     },
+     {
+      "kind": {
+       "base": "grass",
+       "feature": "forest"
+      },
+      "q": -1,
+      "r": 1,
+      "rot": 0
+     }
+    ]
+   },
+   "below": {
+    "seed": "oldsave-below",
+    "moves": []
+   },
+   "facilities": {
+    "f1": {
+     "id": "f1",
+     "type": "keep",
+     "owner": null,
+     "view": "above",
+     "at": [
+      "a:0,0"
+     ],
+     "status": "ready",
+     "left": 0,
+     "order": null,
+     "pending": null
+    },
+    "f2": {
+     "id": "f2",
+     "type": "farm",
+     "owner": "c1",
+     "view": "above",
+     "at": [
+      "a:0,1"
+     ],
+     "status": "ready",
+     "left": 0,
+     "order": "gather",
+     "pending": null
+    }
+   },
+   "staff": {
+    "s4": {
+     "id": "s4",
+     "role": "untrained",
+     "at": "f2"
+    }
+   },
+   "defenders": {
+    "d3": {
+     "id": "d3",
+     "kind": "guard",
+     "at": "f1"
+    }
+   },
+   "nextId": 5,
+   "stores": {
+    "Coin": 333.1000000000004,
+    "Bastion.Food": 148,
+    "Bastion.Timber": 24,
+    "Bastion.Stone": 20,
+    "Bastion.Recruits": 7.599999999999987,
+    "Bastion.Iron": 0,
+    "Bastion.Cloth": 0,
+    "Bastion.Herbs": 0,
+    "Bastion.Gems": 0,
+    "Bastion.Relics": 0,
+    "Bastion.Stock.arms": 0,
+    "Bastion.Stock.armour": 0,
+    "Bastion.Stock.potions": 0,
+    "Bastion.Stock.scrolls": 0,
+    "Bastion.Stock.mounts": 0,
+    "Bastion.Lore": 0,
+    "Bastion.Intel": 0,
+    "Bastion.Favour": 0,
+    "Bastion.Renown": 0,
+    "Bastion.Captives": 0,
+    "Bastion.Training": 0,
+    "Bastion.Omens": 0
+   },
+   "tick": 37,
+   "places": [
+    "a:0,0",
+    "a:1,0",
+    "a:0,1",
+    "a:-1,1",
+    "b:1",
+    "w:wilds",
+    "w:village",
+    "w:market"
+   ],
+   "maps": {
+    "Bastion.land.Wood": {
+     "a:0,0": 0.499999999996362,
+     "a:0,1": 0.499999999996362,
+     "a:-1,1": 0.999999999992724,
+     "w:wilds": 0.499999999996362
+    },
+    "Bastion.land.Grain": {
+     "a:0,0": 0.499999999996362,
+     "a:1,0": 0.999999999992724,
+     "a:0,1": 0.499999999996362,
+     "w:wilds": 0.499999999996362
+    },
+    "Bastion.land.Ore": {},
+    "Bastion.land.Rock": {},
+    "Bastion.land.Wild": {},
+    "Bastion.land.Fleece": {},
+    "Bastion.land.Fish": {},
+    "Bastion.land.Water": {},
+    "Bastion.land.Ruins": {},
+    "Bastion.Calm": {
+     "a:0,0": 0.6974167147587315,
+     "a:1,0": 0.07730870786852086,
+     "a:0,1": 0.08680270289352618,
+     "a:-1,1": 0.07730870786852087,
+     "b:1": 0.06349930930665137,
+     "w:wilds": 0.08680270289352618,
+     "w:village": 0.06688493246556343,
+     "w:market": 0.010640723031435553
+    },
+    "World.Danger": {
+     "a:0,0": 1.5001062613064455,
+     "a:1,0": 1.3603401693004131,
+     "a:0,1": 1.648559728592692,
+     "a:-1,1": 1.3603401693004131,
+     "b:1": 0.038884507733832535,
+     "w:wilds": 5.802403816064521,
+     "w:village": 0.038884507733832535
+    },
+    "World.Demand": {
+     "a:0,0": 20.595377601825813,
+     "a:1,0": 6.494510205930241,
+     "a:0,1": 8.38668290558787,
+     "a:-1,1": 6.494510205930242,
+     "b:1": 2.9505945239645337,
+     "w:wilds": 8.386682905587868,
+     "w:village": 24.787984376062603,
+     "w:market": 18.81616831354577
+    },
+    "World.Population": {
+     "a:0,0": 8.417013661231149,
+     "a:1,0": 2.5840481070898456,
+     "a:0,1": 3.529230725126482,
+     "a:-1,1": 2.5840481070898456,
+     "b:1": 1.0457305568460287,
+     "w:wilds": 3.2176924141624625,
+     "w:village": 11.798091653883386,
+     "w:market": 4.755701066092941
+    },
+    "World.Prosperity": {
+     "a:0,0": 5.019316837569821,
+     "a:1,0": 0.8517629078248087,
+     "a:0,1": 1.0425426647922462,
+     "a:-1,1": 0.8517629078248087,
+     "b:1": 0.5296272106124249,
+     "w:wilds": 1.0425426647922462,
+     "w:village": 10.530637760217676,
+     "w:market": 6.584366937423953
+    },
+    "World.Renown": {
+     "a:0,0": 3.404817242568566,
+     "a:1,0": 1.5691286950679169,
+     "a:0,1": 2.0122610046793654,
+     "a:-1,1": 1.5691286950679173,
+     "b:1": 0.7724679049855669,
+     "w:wilds": 2.012261004679366,
+     "w:village": 1.1189370378926229,
+     "w:market": 0.462666553516674
+    },
+    "World.Season": {
+     "a:0,0": 1,
+     "a:1,0": 1,
+     "a:0,1": 1,
+     "a:-1,1": 1,
+     "b:1": 1,
+     "w:wilds": 1,
+     "w:village": 1,
+     "w:market": 1
+    },
+    "World.Wild": {
+     "w:wilds": 0.999999999992724
+    }
+   },
+   "units": {
+    "world:w:wilds": {
+     "satisfaction": 1
+    },
+    "world:w:village": {
+     "satisfaction": 1
+    },
+    "world:w:market": {
+     "satisfaction": 1
+    },
+    "land:0,0:village": {
+     "satisfaction": 1
+    },
+    "land:1,0:field": {
+     "satisfaction": 1
+    },
+    "land:0,1:village": {
+     "satisfaction": 1
+    },
+    "land:-1,1:forest": {
+     "satisfaction": 1
+    },
+    "fac:f1:0": {
+     "satisfaction": 0.9999783654297566
+    },
+    "fac:f2:0": {
+     "satisfaction": 0.4464383325149896,
+     "stock": {
+      "Labour.untrained": 1
+     }
+    },
+    "staff:s4": {
+     "satisfaction": 1
+    },
+    "def:d3": {
+     "satisfaction": 1
+    }
+   },
+   "modifiers": [],
+   "pending": [],
+   "foretold": null,
+   "fired": {
+    "bumper-harvest": 1
+   },
+   "rumoursUsed": [],
+   "flags": {
+    "drill": false,
+    "watch": false
+   },
+   "turnStart": {
+    "stores": {
+     "Coin": 345.00000000000034,
+     "Bastion.Food": 134,
+     "Bastion.Timber": 24,
+     "Bastion.Stone": 20,
+     "Bastion.Recruits": 6.89999999999999,
+     "Bastion.Iron": 0,
+     "Bastion.Cloth": 0,
+     "Bastion.Herbs": 0,
+     "Bastion.Gems": 0,
+     "Bastion.Relics": 0,
+     "Bastion.Stock.arms": 0,
+     "Bastion.Stock.armour": 0,
+     "Bastion.Stock.potions": 0,
+     "Bastion.Stock.scrolls": 0,
+     "Bastion.Stock.mounts": 0,
+     "Bastion.Lore": 0,
+     "Bastion.Intel": 0,
+     "Bastion.Favour": 0,
+     "Bastion.Renown": 0,
+     "Bastion.Captives": 0,
+     "Bastion.Training": 0,
+     "Bastion.Omens": 0
+    }
+   },
+   "ledger": {
+    "srd-untrained-hireling": {
+     "Coin": -1.3999999999999204
+    },
+    "land-village": {
+     "Coin": 7
+    },
+    "rations": {
+     "Bastion.Food": -14
+    },
+    "defender-pay": {
+     "Coin": -14
+    },
+    "upkeep-small": {
+     "Coin": -0.7000000000001592
+    },
+    "upkeep-grand": {
+     "Coin": -2.799999999999841
+    },
+    "keep-gate": {
+     "Bastion.Recruits": 0.6999999999999975
+    },
+    "farm-summer": {
+     "Bastion.Food": 28
+    }
+   },
+   "log": [
+    {
+     "turn": 0,
+     "day": 10,
+     "season": "summer",
+     "lines": [
+      {
+       "t": "event",
+       "id": "bumper-harvest",
+       "table": "opportunity",
+       "label": {
+        "en": "A bumper harvest",
+        "it": "Un raccolto abbondante"
+       },
+       "text": {
+        "en": "The weather has been kind; the barns are full.",
+        "it": "Il tempo è stato clemente; i granai sono pieni."
+       }
+      },
+      {
+       "t": "delta",
+       "res": "Bastion.Food",
+       "n": 30
+      }
+     ],
+     "stores": {
+      "Coin": -121.39999999999986,
+      "Bastion.Food": 20,
+      "Bastion.Timber": -6,
+      "Bastion.Recruits": -0.1000000000000032
+     },
+     "ledger": {
+      "land-village": {
+       "Coin": 10
+      },
+      "rations": {
+       "Bastion.Food": -10
+      },
+      "defender-pay": {
+       "Coin": -20
+      },
+      "upkeep-grand": {
+       "Coin": -3.9999999999997726
+      },
+      "keep-gate": {
+       "Bastion.Recruits": 0.8999999999999968
+      },
+      "upkeep-small": {
+       "Coin": -0.40000000000009095
+      }
+     },
+     "actions": [
+      {
+       "t": "founded",
+       "name": "Oldhold",
+       "day": 0
+      },
+      {
+       "t": "laid",
+       "q": 1,
+       "r": 0,
+       "kind": {
+        "base": "grass",
+        "feature": "field"
+       },
+       "cost": 10,
+       "by": "dm",
+       "day": 0
+      },
+      {
+       "t": "laid",
+       "q": 0,
+       "r": 1,
+       "kind": {
+        "base": "grass",
+        "feature": "village"
+       },
+       "cost": 25,
+       "by": "dm",
+       "day": 0
+      },
+      {
+       "t": "laid",
+       "q": -1,
+       "r": 1,
+       "kind": {
+        "base": "grass",
+        "feature": "forest"
+       },
+       "cost": 10,
+       "by": "dm",
+       "day": 0
+      },
+      {
+       "t": "build",
+       "fid": "f2",
+       "type": "farm",
+       "days": 6,
+       "by": "c1",
+       "day": 0
+      },
+      {
+       "t": "recruited",
+       "kind": "guard",
+       "by": "dm",
+       "day": 0
+      },
+      {
+       "t": "advanced",
+       "days": 12,
+       "from": 0,
+       "day": 0
+      },
+      {
+       "t": "built",
+       "fid": "f2",
+       "type": "farm",
+       "day": 6
+      }
+     ]
+    },
+    {
+     "turn": 1,
+     "day": 20,
+     "season": "summer",
+     "lines": [
+      {
+       "t": "event",
+       "id": "bumper-harvest",
+       "table": "opportunity",
+       "label": {
+        "en": "A bumper harvest",
+        "it": "Un raccolto abbondante"
+       },
+       "text": {
+        "en": "The weather has been kind; the barns are full.",
+        "it": "Il tempo è stato clemente; i granai sono pieni."
+       }
+      },
+      {
+       "t": "delta",
+       "res": "Bastion.Food",
+       "n": 24
+      }
+     ],
+     "stores": {
+      "Coin": -16.59999999999991,
+      "Bastion.Food": 34
+     },
+     "ledger": {
+      "land-village": {
+       "Coin": 10
+      },
+      "rations": {
+       "Bastion.Food": -18
+      },
+      "defender-pay": {
+       "Coin": -20
+      },
+      "upkeep-small": {
+       "Coin": -1.0000000000002274
+      },
+      "upkeep-grand": {
+       "Coin": -3.9999999999997726
+      },
+      "keep-gate": {
+       "Bastion.Recruits": 0.9999999999999964
+      },
+      "srd-untrained-hireling": {
+       "Coin": -1.599999999999909
+      },
+      "farm-summer": {
+       "Bastion.Food": 28
+      }
+     },
+     "actions": [
+      {
+       "t": "hired",
+       "role": "untrained",
+       "fid": "f2",
+       "type": "farm",
+       "by": "c1",
+       "day": 12
+      },
+      {
+       "t": "order",
+       "fid": "f2",
+       "type": "farm",
+       "order": "gather",
+       "by": "c1",
+       "day": 12
+      },
+      {
+       "t": "advanced",
+       "days": 25,
+       "from": 12,
+       "day": 12
+      }
+     ]
+    },
+    {
+     "turn": 2,
+     "day": 30,
+     "season": "summer",
+     "lines": [
+      {
+       "t": "quiet"
+      }
+     ],
+     "stores": {
+      "Coin": -16.999999999999886,
+      "Bastion.Food": 20,
+      "Bastion.Recruits": 0.9999999999999964
+     },
+     "ledger": {
+      "srd-untrained-hireling": {
+       "Coin": -1.9999999999998863
+      },
+      "land-village": {
+       "Coin": 10
+      },
+      "rations": {
+       "Bastion.Food": -20
+      },
+      "defender-pay": {
+       "Coin": -20
+      },
+      "upkeep-small": {
+       "Coin": -1.0000000000002274
+      },
+      "upkeep-grand": {
+       "Coin": -3.9999999999997726
+      },
+      "keep-gate": {
+       "Bastion.Recruits": 0.9999999999999964
+      },
+      "farm-summer": {
+       "Bastion.Food": 40
+      }
+     },
+     "actions": []
+    }
+   ],
+   "journal": [],
+   "history": [
+    {
+     "op": "lay",
+     "kind": {
+      "base": "grass",
+      "feature": "field"
+     },
+     "q": 1,
+     "r": 0,
+     "rot": 0,
+     "by": "dm"
+    },
+    {
+     "op": "lay",
+     "kind": {
+      "base": "grass",
+      "feature": "village"
+     },
+     "q": 0,
+     "r": 1,
+     "rot": 0,
+     "by": "dm"
+    },
+    {
+     "op": "lay",
+     "kind": {
+      "base": "grass",
+      "feature": "forest"
+     },
+     "q": -1,
+     "r": 1,
+     "rot": 0,
+     "by": "dm"
+    },
+    {
+     "op": "build",
+     "type": "farm",
+     "at": "a:0,1",
+     "by": "c1"
+    },
+    {
+     "op": "recruit",
+     "kind": "guard",
+     "by": "dm"
+    },
+    {
+     "op": "advance",
+     "days": 12,
+     "by": "dm"
+    },
+    {
+     "op": "hire",
+     "fid": "f2",
+     "role": "untrained",
+     "by": "c1"
+    },
+    {
+     "op": "order",
+     "fid": "f2",
+     "order": "gather",
+     "by": "c1"
+    },
+    {
+     "op": "advance",
+     "days": 25,
+     "by": "dm"
+    }
+   ]
+  },
+  "packages": []
+ },
+ "fingerprintSaved": "0f3ad318187420f1",
+ "later": [
+  {
+   "op": "advance",
+   "days": 30
+  },
+  {
+   "op": "deposit",
+   "amount": 40
+  },
+  {
+   "op": "advance",
+   "days": 17
+  }
+ ],
+ "fingerprintLater": "8b36fd18912a8f2a",
+ "day": 84,
+ "turn": 8,
+ "coin": 199.50000000000063
+}

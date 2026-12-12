@@ -1,0 +1,6 @@
+# Blank bastion rules: numbers the Dungeon Master may change (menu › Presets and switches).
+turn_days = 10
+start_coin = 500
+tile_cost = 10
+village_cost = 25
+dig_cost_per_cell = 2

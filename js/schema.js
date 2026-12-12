@@ -33,7 +33,7 @@ export function validate(schema, value, root = schema, path = '') {
       else {
         // The alternative that went furthest says the most.
         const best = results.reduce((a, b) => (b.length < a.length ? b : a));
-        if (schema.description && best.length > 1) err(`must be ${schema.description}`);
+        if (schema.description && (best.length > 1 || schema.anyOf)) err(`must be ${schema.description}`);
         else errors.push(...best);
       }
     }

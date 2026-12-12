@@ -1,0 +1,62 @@
+# Example Keep rules: GlassBox rules for the facilities' units (written by the editor).
+# A facility at work counts a day of its order's kind (log Order.<kind>), which a world host may read.
+
+unitRule lantern-loft-stands
+    appliesTo Book.lantern-loft Book.lantern-loft.craft
+    log Facilities 1
+end
+
+unitRule lantern-loft-craft
+    appliesTo Book.lantern-loft.craft
+    log Order.craft 1
+end
+
+unitRule moss-cellar-stands
+    appliesTo Book.moss-cellar Book.moss-cellar.harvest Book.moss-cellar.sell-at-the-fair Book.moss-cellar.maintain
+    log Facilities 1
+end
+
+unitRule moss-cellar-harvest
+    appliesTo Book.moss-cellar.harvest
+    log Order.harvest 1
+end
+
+unitRule moss-cellar-sell-at-the-fair
+    appliesTo Book.moss-cellar.sell-at-the-fair
+    log Order.trade 1
+end
+
+unitRule moss-cellar-maintain
+    appliesTo Book.moss-cellar.maintain
+    log Order.maintain 1
+end
+
+unitRule pigeon-cote-stands
+    appliesTo Book.pigeon-cote Book.pigeon-cote.research Book.pigeon-cote.recruit Book.pigeon-cote.maintain
+    log Facilities 1
+end
+
+unitRule pigeon-cote-research
+    appliesTo Book.pigeon-cote.research
+    log Order.research 1
+end
+
+unitRule pigeon-cote-recruit
+    appliesTo Book.pigeon-cote.recruit
+    log Order.recruit 1
+end
+
+unitRule pigeon-cote-maintain
+    appliesTo Book.pigeon-cote.maintain
+    log Order.maintain 1
+end
+
+unitRule bell-tower-stands
+    appliesTo Book.bell-tower Book.bell-tower.ring-the-hours
+    log Facilities 1
+end
+
+unitRule bell-tower-ring-the-hours
+    appliesTo Book.bell-tower.ring-the-hours
+    log Order.maintain 1
+end

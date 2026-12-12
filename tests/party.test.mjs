@@ -8,6 +8,9 @@ import { compileRules } from '../js/package.js';
 import { createBastion, fingerprint, DM } from '../js/engine.js';
 import { Party, MockHub } from '../js/party.js';
 import { aboveSpots, forget } from '../js/places.js';
+import { loadPackages } from '../js/package.js';
+import { testSet } from './book-fixture.mjs';
+import { shippedPackages, schema } from './helpers.mjs';
 
 const set = await shippedSet();
 const C = ctxFor(set);
@@ -155,3 +158,67 @@ test('the room ends, the campaign goes on: a new room opened from the DM\'s save
   assert.equal(fingerprint(kara2.state), fingerprint(again.dm.state));
   assert.equal(kara2.state.day, 30);
 });
+
+test('a group\'s own rules in an online room: the DM\'s package goes to the players, and every copy stays in step', async () => {
+  const { set: dmSet, pkg, C: DC } = await testSet();
+  const base = await shippedPackages();
+  forget();
+  const first = createBastion(DC({ preset: 'standard', toggles: { party: true, buildtime: false } }), { seed: 'room', name: 'Bookhold', preset: 'standard', toggles: { party: true, buildtime: false }, characters: [{ id: 'c1', name: 'Ada' }, { id: 'c2', name: 'Bo' }] });
+  const hub = new MockHub();
+  const extra = { rules: { packages: [{ dir: pkg.dir, files: pkg.files }], private: true } };
+  const boxes = {};
+  async function seat(name, role, character) {
+    const rt = hub.client(name);
+    const box = { state: role === 'dm' ? first : null, notices: [], set: role === 'dm' ? dmSet : null };
+    box.party = new Party({
+      rt, role, character, name, pace: 0, extra: role === 'dm' ? extra : null,
+      getState: () => box.state,
+      // A player builds the rules from what the DM sent: the shipped setting and the DM's package, read-only.
+      load: (s, x) => { box.received = x; box.set = loadPackages([...base, ...x.rules.packages.map((p) => ({ ...p, origin: 'imported', room: true }))], schema); box.state = structuredClone(s); },
+      ctxFor: (s) => (box.cache ||= new Map()).get(JSON.stringify(s.settings)) || (() => { const c = compileRulesFor(box.set, s.settings); box.cache.set(JSON.stringify(s.settings), c); return c; })(),
+      approve: () => false,
+      onNotice: (n) => box.notices.push(n),
+    });
+    box.rt = rt;
+    boxes[name] = box;
+    return box;
+  }
+  const dm = await seat('dm', 'dm', null);
+  const w = await dm.rt.join('');
+  await dm.party.open();
+  const ada = await seat('ada', 'player', 'c1');
+  const bo = await seat('bo', 'player', 'c2');
+  await ada.rt.join(w.room); ada.party.hello();
+  await bo.rt.join(w.room); bo.party.hello();
+  await settle();
+  assert.equal(ada.set.hash, dmSet.hash, 'Ada runs exactly the DM\'s rules');
+  assert.equal(ada.state.rules.hash, ada.set.hash, 'and they are the ones the bastion was made with');
+  assert.ok(ada.set.packages.find((p) => p.id === 'test-rules').room, 'kept as the room\'s (read-only) package');
+  // Players build and order from the book; the DM levels them up, lets days pass, stages an attack.
+  const lay = async (box) => { const s = aboveSpots(box.state.above, { base: 'grass' })[0]; await box.party.request({ op: 'lay', kind: { base: 'grass' }, q: s.q, r: s.r, rot: s.rots[0] }); await settle(); return `a:${s.q},${s.r}`; };
+  const t1 = await lay(ada);
+  assert.equal((await ada.party.request({ op: 'build', type: 'test-facility-a', at: t1 })).ok, true);
+  await settle();
+  const t2 = await lay(bo);
+  const no = await bo.party.request({ op: 'build', type: 'test-facility-b', at: t2 });
+  assert.equal(no.ok, false);
+  assert.match(no.why, /needs level 4/);
+  await dm.party.request({ op: 'character', level: { id: 'c2', level: 4 } });
+  await settle();
+  assert.equal((await bo.party.request({ op: 'build', type: 'test-facility-b', at: t2 })).ok, true);
+  await settle();
+  const fa = Object.values(dm.state.facilities).find((f) => f.type === 'test-facility-a');
+  assert.equal((await ada.party.request({ op: 'order', fid: fa.id, order: 'make', option: 'gizmo-by-check' })).ok, true);
+  await settle();
+  await dm.party.request({ op: 'recruit', kind: 'sentry' });
+  await dm.party.request({ op: 'advance', days: 21 });
+  await dm.party.request({ op: 'raid', book: true });
+  await dm.party.request({ op: 'roll', table: 'by-hand' });
+  await settle();
+  for (const p of [ada, bo]) assert.equal(fingerprint(p.state), fingerprint(dm.state));
+  assert.equal(ada.state.turn, 3);
+  assert.ok(dm.state.log.some((e) => e.lines.some((l) => l.t === 'bookAttack')));
+  assert.ok(!ada.notices.some((n) => n.t === 'resync'), 'never out of step');
+});
+
+import { compileRules as compileRulesFor } from '../js/package.js';
