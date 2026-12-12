@@ -1,6 +1,6 @@
 {
  "$schema": "https://json-schema.org/draft/2020-12/schema",
- "$id": "https://ingmmo.com/openbastion/rules/schema/package.schema.json",
+ "$id": "https://www.fantasymaps.org/openbastion/rules/schema/package.schema.json",
  "title": "OpenBastion rules package",
  "description": "The files of a GlassBox rules package for OpenBastion, once read from TOML: package.toml (manifest), its catalogues and its params. Its .gbx rules are checked by GlassBox itself and its .bst scripts by OpenBastion's script compiler. See RULES-FORMAT.md.",
  "$defs": {

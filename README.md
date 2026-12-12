@@ -6,7 +6,7 @@ bastion**: the keep's tile holds the stairs down. When the Dungeon Master says t
 the bastion works: hirelings gather, craft and trade, wages and upkeep are paid, and visitors,
 opportunities, trouble, omens and raids come. Keep it fed, paid and defended, and grow its renown.
 
-**Play:** https://ingmmo.com/openbastion/ (once published)
+**Play:** https://www.fantasymaps.org/openbastion/ (repository: [openfantasymap/openbastion](https://github.com/openfantasymap/openbastion))
 
 OpenBastion joins two games: the free-build sandbox of [OpenDorf](https://github.com/sirmmo/opendorf)
 (hex tiles, three.js, KayKit models) above ground, and that of
