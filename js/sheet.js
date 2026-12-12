@@ -1,0 +1,79 @@
+// The printable bastion sheet: one page (the two maps, facilities, staff, stores, defenders and
+// defence, what waits) and the turn log after it. A pure function of the bastion, so the tests
+// render it too; style.css's print rules lay it out for paper, in black and white.
+import { t, tr, num, getLang } from './i18n.js';
+import { lineText, resName, facName, defenderName, charName } from './text.js';
+import { defenseOf, areaOf, staffAt, staffRoom, facDef, seasonOf, turnDays, housing, storageCap } from './engine.js';
+
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+const L = (en, it) => (getLang() === 'it' ? it : en);
+
+/** The sheet's HTML. `images`: { above, below } data URLs of the two maps (optional). */
+export function sheetHTML(state, ctx, { images = {}, turns = 12 } = {}) {
+  const facs = Object.values(state.facilities).sort((a, b) => Number(a.id.slice(1)) - Number(b.id.slice(1)));
+  const def = defenseOf(state, ctx, 'wilds');
+  const deep = defenseOf(state, ctx, 'deep');
+  const stores = Object.values(ctx.cat.resources).filter((r) => r.scope === 'global' && !r.id.includes('Switch') && !r.id.startsWith('Labour'));
+  const people = Object.values(state.staff);
+  const wages = people.reduce((a, s) => a + (s.role === 'skilled' ? Number(ctx.params.srd_wage_skilled || 0) : Number(ctx.params.srd_wage_untrained || 0)), 0);
+  const byKind = {};
+  for (const d of Object.values(state.defenders)) byKind[d.kind] = (byKind[d.kind] || 0) + 1;
+  const original = ctx.packages.every((p) => p.origin === 'shipped');
+  const rows = (list) => list.join('');
+  const map = (src, label) => `<figure class="sh-map">${src ? `<img src="${src}" alt="${esc(label)}">` : `<div class="sh-noimg">${esc(label)}</div>`}<figcaption>${esc(label)}</figcaption></figure>`;
+  const status = (f) => (f.status === 'building' || f.status === 'repairing' ? t(`status_${f.status}`, { n: f.left }) : t(`status_${f.status}`));
+  const log = state.log.slice(-turns).reverse();
+  return `<article class="sheet" lang="${getLang()}">
+  <section class="sh-page">
+    <header class="sh-head">
+      <div>
+        <h1>${esc(state.name)}</h1>
+        <p>${esc([state.location.place, state.location.world].filter(Boolean).join(', ') || L('A bastion', 'Un bastione'))} · ${t('day', { n: state.day })} · ${t('turn', { n: state.turn })} · ${t(`season_${seasonOf(state, ctx)}`)} · ${t('nextTurn', { n: (Math.floor(state.day / turnDays(state, ctx)) + 1) * turnDays(state, ctx) })}</p>
+        <p>${L('Party', 'Gruppo')}: ${esc(state.characters.map((c) => c.name + (c.player ? ` (${c.player})` : '')).join(', ') || '—')} · ${L('Preset', 'Preimpostazione')}: ${esc(tr(ctx.cat.presets.find((p) => p.id === state.settings.preset)) || state.settings.preset)}</p>
+      </div>
+      <div class="sh-score"><b>${num(state.stores['Bastion.Renown'] || 0)}</b><span>${t('renown')}</span></div>
+    </header>
+    <div class="sh-maps">${map(images.above, t('above'))}${map(images.below, t('below'))}</div>
+    <div class="sh-cols">
+      <section>
+        <h2>${L('Facilities', 'Strutture')} (${facs.length})</h2>
+        <table class="sh-table"><thead><tr><th>${L('Facility', 'Struttura')}</th><th>${t('size')}</th><th>${t('order')}</th><th>${t('staff')}</th><th>${t('status')}</th></tr></thead><tbody>
+        ${rows(facs.map((f) => {
+          const d = facDef(ctx, f);
+          const room = staffRoom(state, ctx, f);
+          const at = staffAt(state, f.id);
+          const st = ['skilled', 'untrained'].filter((r) => room[r]).map((r) => `${at.filter((s) => s.role === r).length}/${room[r]} ${t(r)}`).join(', ') || '—';
+          return `<tr><td>${esc(tr(d))}${f.owner ? ` <small>(${esc(charName(state, f.owner))})</small>` : ''}<br><small>${f.view === 'above' ? t('above') : t('below')}</small></td><td>${areaOf(state, f)}</td><td>${esc(f.order ? tr(d.orders[f.order]) : '—')}</td><td>${st}</td><td>${esc(status(f))}</td></tr>`;
+        }))}
+        </tbody></table>
+        <h2>${L('Hirelings', 'Salariati')}</h2>
+        <p>${L('Skilled', 'Qualificati')} ${people.filter((s) => s.role === 'skilled').length} · ${L('untrained', 'non qualificati')} ${people.filter((s) => s.role === 'untrained').length} · ${L('without a post', 'senza posto')} ${people.filter((s) => !s.at).length} · ${L('pay', 'paga')} ${num(wages)} ${t('gp')}/${L('day', 'giorno')}</p>
+      </section>
+      <section>
+        <h2>${L('Stores', 'Scorte')}</h2>
+        <table class="sh-table sh-stores"><tbody>
+        ${rows(stores.map((r) => `<tr><td>${esc(resName(ctx, r.id))}</td><td class="n">${num(state.stores[r.id] || 0)}</td><td><small>${esc(r.id === 'Coin' ? t('gp') : r.unit || '')}</small></td></tr>`))}
+        </tbody></table>
+        <p><small>${L('Goods kept', 'Merci conservabili')}: ${num(storageCap(state, ctx))} ${L('of each', 'per tipo')}</small></p>
+        <h2>${t('defenders')} (${Object.keys(state.defenders).length}/${housing(state, ctx)})</h2>
+        <table class="sh-table"><tbody>
+        ${rows(Object.entries(byKind).map(([k, n]) => { const c = ctx.cat.creatures[ctx.cat.defenders[k].creature]; return `<tr><td>${n} × ${esc(defenderName(ctx, k))}</td><td><small>CR ${esc(c?.cr)}, ${c?.xp} XP</small></td></tr>`; })) || `<tr><td>—</td></tr>`}
+        </tbody></table>
+        <p class="sh-def">${t('defenceSum', { n: num(def.total) })} ${L('above ground', 'in superficie')}, ${num(deep.total)} ${L('below', 'sottoterra')}:<br><small>${esc(def.parts.map((p) => `${p.what === 'defenders' ? defenderName(ctx, p.kind) : p.what === 'facility' ? facName(ctx, p.type) : L('villagers', 'abitanti')} ${num(p.n)}`).join(' + ') || '0')}${def.factors.length ? ` (${def.factors.map((f) => `${f.what} ×${num(f.k, 2)}`).join(', ')})` : ''}</small></p>
+        ${state.pending.length || state.foretold ? `<h2>${L('Waiting', 'In sospeso')}</h2><ul>${state.pending.map((p) => `<li>${esc(L('A choice', 'Una scelta'))}: ${esc(p.options.map((id) => tr(ctx.script.decisions.find((d) => d.id === id), 'label')).join(' / '))}</li>`).join('')}${state.foretold ? `<li>${esc(t('foretold', { what: tr(state.foretold, 'label') }))}</li>` : ''}</ul>` : ''}
+      </section>
+    </div>
+    <footer class="sh-foot">
+      <p>${original ? L('Rules: the original OpenBastion rules (GlassBox packages written for this game).', 'Regole: le regole originali di OpenBastion (pacchetti GlassBox scritti per questo gioco).') : L('Rules: the group’s own rules package, loaded by the group and its own responsibility.', 'Regole: un pacchetto di regole del gruppo, caricato dal gruppo e sotto la sua responsabilità.')} ${esc(ctx.packages.map((p) => `${tr(p)} ${p.version}`).join(' + '))}.</p>
+      ${ctx.attribution.map((a) => `<p class="sh-attr">${esc(a)}</p>`).join('')}
+    </footer>
+  </section>
+  <section class="sh-page sh-log">
+    <h2>${t('log')} — ${esc(state.name)}</h2>
+    ${log.length ? log.map((e) => `<div class="sh-turn"><h3>${e.staged ? L('Staged by the DM', 'Organizzato dal Master') : t('turnN', { n: e.turn + 1 })} · ${t('dayN', { n: e.day })} · ${t(`season_${e.season}`)}</h3>
+      ${(e.actions || []).length ? `<p class="sh-acts">${esc((e.actions || []).map((l) => lineText(l, state, ctx)).filter(Boolean).join(' '))}</p>` : ''}
+      <ul>${e.lines.map((l) => `<li>${esc(lineText(l, state, ctx))}</li>`).join('')}</ul>
+      ${Object.keys(e.stores || {}).length ? `<p class="sh-delta">${esc(Object.entries(e.stores).filter(([k]) => !k.includes('Switch')).map(([k, v]) => `${resName(ctx, k)} ${v > 0 ? '+' : ''}${num(v)}`).join(' · '))}</p>` : ''}</div>`).join('') : `<p>${t('noLog')}</p>`}
+  </section>
+</article>`;
+}

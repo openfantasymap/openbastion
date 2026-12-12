@@ -1,0 +1,88 @@
+// Words for what the engine logs: one sentence per log line, in the current language. Shared by
+// the game's log, its toasts and the printable sheet, so they always say the same thing.
+import { t, tr, num, getLang } from './i18n.js';
+
+const L = (en, it) => (getLang() === 'it' ? it : en);
+
+export const resName = (ctx, id) => (id === 'Coin' ? t('coin') : tr(ctx.cat.resources[id]) || id.replace(/^Bastion\.(Stock\.)?/, ''));
+export const facName = (ctx, type) => tr(ctx.cat.facilities[type]) || type;
+export const creatureName = (ctx, id) => tr(ctx.cat.creatures[id]) || id;
+export const defenderName = (ctx, kind) => creatureName(ctx, ctx.cat.defenders[kind]?.creature);
+const amount = (ctx, res, n) => `${n > 0 ? '+' : ''}${num(n)} ${res === 'Coin' ? t('gp') : resName(ctx, res).toLowerCase()}`;
+const charName = (state, id) => (id === 'dm' ? t('dm') : state.characters.find((c) => c.id === id)?.name || id);
+
+/** A sentence for a log line. */
+export function lineText(l, state, ctx) {
+  switch (l.t) {
+    case 'founded': return L(`${l.name} is founded.`, `Viene fondato ${l.name}.`);
+    case 'laid': return L(`Land laid (${num(l.cost)} gp).`, `Terra posata (${num(l.cost)} mo).`);
+    case 'dug': return L(`Dug below (${num(l.cost)} gp).`, `Scavato sottoterra (${num(l.cost)} mo).`);
+    case 'build': return l.days ? L(`Building a ${facName(ctx, l.type)}: ${l.days} days.`, `Si costruisce: ${facName(ctx, l.type)}, ${l.days} giorni.`) : L(`${facName(ctx, l.type)} built.`, `${facName(ctx, l.type)}: costruita.`);
+    case 'built': return L(`${facName(ctx, l.type)} finished.`, `${facName(ctx, l.type)}: finita.`);
+    case 'enlarge': return L(`Enlarging the ${facName(ctx, l.type)}.`, `Si amplia: ${facName(ctx, l.type)}.`);
+    case 'enlarged': return L(`${facName(ctx, l.type)} enlarged (area ${l.area}).`, `${facName(ctx, l.type)} ampliata (area ${l.area}).`);
+    case 'demolished': return L(`${facName(ctx, l.type)} pulled down.`, `${facName(ctx, l.type)} demolita.`);
+    case 'order': {
+      const o = ctx.cat.facilities[l.type]?.orders[l.order];
+      return o ? L(`${facName(ctx, l.type)}: ${tr(o)}.`, `${facName(ctx, l.type)}: ${tr(o)}.`) : L(`${facName(ctx, l.type)} left idle.`, `${facName(ctx, l.type)} lasciata inattiva.`);
+    }
+    case 'hired': return L(`Hired a ${l.role === 'skilled' ? 'skilled' : 'untrained'} hireling at the ${facName(ctx, l.type)}.`, `Assunto un salariato ${l.role === 'skilled' ? 'qualificato' : 'non qualificato'}: ${facName(ctx, l.type)}.`);
+    case 'assigned': return L('A hireling moved.', 'Un salariato si è spostato.');
+    case 'dismissed': return L('A hireling dismissed.', 'Un salariato congedato.');
+    case 'recruited': return L(`${defenderName(ctx, l.kind)} hired to defend the bastion.`, `${defenderName(ctx, l.kind)} assunto a difesa del bastione.`);
+    case 'released': return L(`${defenderName(ctx, l.kind)} released.`, `${defenderName(ctx, l.kind)} congedato.`);
+    case 'repair': return L(`Repairing the ${facName(ctx, l.type)}.`, `Si ripara: ${facName(ctx, l.type)}.`);
+    case 'repaired': return L(`${facName(ctx, l.type)} repaired.`, `${facName(ctx, l.type)} riparata.`);
+    case 'took': return L(`${charName(state, l.to)} takes ${l.qty} × ${tr(ctx.cat.items[l.item])} (${num(l.value)} gp).`, `${charName(state, l.to)} prende ${l.qty} × ${tr(ctx.cat.items[l.item])} (${num(l.value)} mo).`);
+    case 'deposit': return L(`${charName(state, l.by)} pays ${num(l.n)} gp into the treasury.`, `${charName(state, l.by)} versa ${num(l.n)} mo nel tesoro.`);
+    case 'advanced': return L(`${l.days} days pass.`, `Passano ${l.days} giorni.`);
+    case 'settings': return L('The rules’ settings changed.', 'Cambiate le impostazioni delle regole.');
+    case 'adjusted': return L(`The DM: ${amount(ctx, l.res, l.n)}${l.note ? ` (${l.note})` : ''}.`, `Il Master: ${amount(ctx, l.res, l.n)}${l.note ? ` (${l.note})` : ''}.`);
+    case 'joinedParty': return L(`${l.name} joins the party.`, `${l.name} si unisce al gruppo.`);
+    case 'leftParty': return L('A character leaves the party.', 'Un personaggio lascia il gruppo.');
+    case 'given': return L(`${facName(ctx, l.type)} now belongs to ${l.owner ? charName(state, l.owner) : t('nobody')}.`, `${facName(ctx, l.type)} ora è di ${l.owner ? charName(state, l.owner) : t('nobody')}.`);
+    case 'renamed': return L(`The bastion is now called ${l.name}.`, `Il bastione ora si chiama ${l.name}.`);
+    case 'located': return L(`Placed in the world: ${[l.place, l.world].filter(Boolean).join(', ') || '—'}.`, `Collocato nel mondo: ${[l.place, l.world].filter(Boolean).join(', ') || '—'}.`);
+    case 'event': return `${tr(l, 'label')}. ${tr(l, 'text')}`.trim();
+    case 'quiet': return t('quiet');
+    case 'delta': return amount(ctx, l.res, l.n);
+    case 'asked': return L('A choice waits (Time tab).', 'Una scelta attende (scheda Tempo).');
+    case 'answered': return L(`${l.auto ? 'Nobody answered: ' : 'Chosen: '}${tr(l, 'label')}.`, `${l.auto ? 'Nessuno ha risposto: ' : 'Scelto: '}${tr(l, 'label')}.`);
+    case 'attacksOff': return L(`(${tr(l, 'label')} would have come, but attacks are switched off.)`, `(${tr(l, 'label')} sarebbe arrivato, ma gli attacchi sono spenti.)`);
+    case 'attack': return attackText(l, ctx);
+    case 'attackFizzled': return L('The raiders never came.', 'I predoni non sono arrivati.');
+    case 'damaged': return L(`${facName(ctx, l.type)} damaged: it stops until repaired.`, `${facName(ctx, l.type)} danneggiata: si ferma finché non è riparata.`);
+    case 'left': return L(`A${l.role === 'untrained' ? 'n untrained' : ' skilled'} hireling walked out${l.why === 'unhappy' ? ' (unpaid, unfed or unhappy)' : ''}.`, `Un salariato ${l.role === 'untrained' ? 'non qualificato' : 'qualificato'} se n’è andato${l.why === 'unhappy' ? ' (non pagato, affamato o scontento)' : ''}.`);
+    case 'joined': return L(`${l.n} ${l.role} hireling${l.n > 1 ? 's' : ''} join (give them a place to work).`, `Arrivano ${l.n} salariati (dai loro un posto di lavoro).`);
+    case 'defendersLost': return L(`${l.n} defender${l.n > 1 ? 's' : ''} fell.`, `${l.n} difensor${l.n > 1 ? 'i caduti' : 'e caduto'}.`);
+    case 'defendersJoined': return L(`${l.n} × ${defenderName(ctx, l.kind)} join the defenders${l.turnedAway ? ` (${l.turnedAway} turned away: no room)` : ''}.`, `${l.n} × ${defenderName(ctx, l.kind)} si uniscono ai difensori${l.turnedAway ? ` (${l.turnedAway} respinti: niente posto)` : ''}.`);
+    case 'modifier': return L(`${l.facility ? facName(ctx, l.facility) : 'Everything'} works at ×${num(l.factor, 2)} for ${l.turns} turn${l.turns > 1 ? 's' : ''}.`, `${l.facility ? facName(ctx, l.facility) : 'Tutto'} lavora a ×${num(l.factor, 2)} per ${l.turns} turn${l.turns > 1 ? 'i' : 'o'}.`);
+    case 'modifierEnds': return L('A bad spell is over.', 'Un brutto periodo è finito.');
+    case 'plundered': return L(`Carried off: ${Object.entries(l.taken).map(([r, n]) => amount(ctx, r, -n)).join(', ') || 'nothing'}${l.vault ? ' (the vault kept most of the coin)' : ''}.`, `Portato via: ${Object.entries(l.taken).map(([r, n]) => amount(ctx, r, -n)).join(', ') || 'niente'}${l.vault ? ' (il caveau ha salvato quasi tutte le monete)' : ''}.`);
+    case 'captives': return L(`${l.n} raider${l.n > 1 ? 's' : ''} taken to the prison.`, `${l.n} predon${l.n > 1 ? 'i portati' : 'e portato'} in prigione.`);
+    case 'captivesFreed': return L(`${l.n} raider${l.n > 1 ? 's' : ''} taken and let go: there is no prison.`, `${l.n} predon${l.n > 1 ? 'i catturati e liberati' : 'e catturato e liberato'}: non c’è una prigione.`);
+    case 'foretold': return L(`Foretold for next turn: ${tr(l, 'label')}.`, `Previsto per il prossimo turno: ${tr(l, 'label')}.`);
+    case 'rumour': return L(`Rumour: ${tr(l, 'text')}`, `Voce: ${tr(l, 'text')}`);
+    case 'note': return tr(l, 'text');
+    case 'spoiled': return L(`${num(l.n)} ${resName(ctx, l.res).toLowerCase()} spoiled: the stores hold ${num(l.cap)} (build storerooms).`, `${num(l.n)} di ${resName(ctx, l.res).toLowerCase()} andati a male: i magazzini tengono ${num(l.cap)} (costruisci magazzini).`);
+    case 'trained': return L('A Guard trained into a Scout.', 'Una Guardia è diventata Esploratore.');
+    case 'turns': return '';
+  }
+  return l.t;
+}
+
+/** An attack, with its whole sum: foes, defence by part, the die, the ratio, the outcome. */
+export function attackText(l, ctx) {
+  const foes = l.foes.map((f) => `${f.n} × ${creatureName(ctx, f.creature)} (${num(f.threat)})`).join(', ');
+  const parts = l.defense.parts.map((p) => {
+    if (p.what === 'defenders') return `${defenderName(ctx, p.kind)} ${num(p.n)}`;
+    if (p.what === 'facility') return `${facName(ctx, p.type)} ${num(p.n)}`;
+    if (p.what === 'land') return L(`${p.tiles} village tiles ${num(p.n)}`, `${p.tiles} caselle di villaggio ${num(p.n)}`);
+    return num(p.n);
+  }).join(' + ');
+  const factors = l.defense.factors.map((f) => `${L({ drilled: 'drilled', armed: 'armed', warned: 'warned' }[f.what], { drilled: 'addestrati', armed: 'armati', warned: 'avvisati' }[f.what])} ×${num(f.k, 2)}`).join(', ');
+  const allies = l.allies.length ? `; ${t('allies', { n: l.allies.reduce((a, b) => a + b, 0) })}` : '';
+  return `${tr(l, 'label')}! ${t('attackSum', { n: num(l.A) })}: ${foes}. ${t('defenceSum', { n: num(l.defense.total) })}: ${parts || '0'}${factors ? ` (${factors})` : ''}${allies}; ${t('fortune', { d: l.die, s: 6, k: num(l.luck, 2) })} → ${num(l.D)}. ${t('ratioLine', { r: num(l.ratio, 2) })}: ${tr(l, 'outcomeLabel')}. ${tr(l, 'outcomeText')}`;
+}
+
+export { charName, amount };

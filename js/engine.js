@@ -147,9 +147,27 @@ export const seatOf = (f) => f.at[0];
 // ---------------------------------------------------------------------------------------------
 // The GlassBox world: places, units and their state
 
-function unitPlan(state, ctx, standalone) {
+function unitPlan(state, ctx, standalone, host = null) {
   const g = buildGraph(state, { standalone, gate: gateOf(state) });
   const units = [];
+  if (host) {
+    // A world host's own places, joined to the bastion: `links` pair a host place with a bastion
+    // place (or 'gate', or 'boundary' for every tile at the edge of the land).
+    for (const k of host.places || []) { g.index.set(k, g.keys.length); g.keys.push(k); g.graph.push([]); }
+    const join = (a, b) => {
+      const i = g.index.get(a);
+      const j = g.index.get(b);
+      if (i === undefined || j === undefined || i === j || g.graph[i].includes(j)) return;
+      g.graph[i].push(j);
+      g.graph[j].push(i);
+    };
+    for (const [a, b] of host.links || []) {
+      if (b === 'boundary') for (const x of g.boundary) join(a, x);
+      else join(a, b === 'gate' ? g.gate : b);
+    }
+    for (const x of g.graph) x.sort((p, q) => p - q);
+    for (const u of host.units || []) units.push(u);
+  }
   if (standalone) {
     for (const [def, place] of [['World.wilds', 'w:wilds'], ['World.village', 'w:village'], ['World.market', 'w:market']]) {
       if (ctx.gb.unit(def) !== null) units.push({ key: `world:${place}`, def, place });
@@ -189,8 +207,8 @@ export const gateOf = (state) => {
  * Builds a working GlassBox state from the bastion's portable one. Returns { s, g, units }.
  * `host` (optional) lets a world host add its own places and units: see RULES-FORMAT.md.
  */
-export function materialize(state, ctx, { standalone = true } = {}) {
-  const { g, units } = unitPlan(state, ctx, standalone);
+export function materialize(state, ctx, { standalone = true, host = null } = {}) {
+  const { g, units } = unitPlan(state, ctx, standalone && !host, host);
   const rules = ctx.gb;
   const s = gbNewState(rules, g.keys.length, 1);
   s.tick = state.tick;
