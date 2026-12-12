@@ -2,20 +2,24 @@
 // facilities, time, log, party), the facility card, the dialogs, saving, printing and online
 // play. The rules and the engine (js/package.js, js/engine.js) never touch the page.
 import { Views, placePoint } from './views.js';
-import { readShipped, loadPackages, compileRules, RulesError, togglesOf } from './package.js';
+import { readShipped, loadPackages, compileRules, RulesError, togglesOf, packageId, packageHash } from './package.js';
 import {
   createBastion, apply, CommandError, DM, landPreview, facDef, areaOf, staffAt, staffRoom, canBuild, enlargeSpots, defenseOf, housing,
   recruitable, seasonOf, turnDays, tileCost, digCost, facilityAt, gateOf, storageCap, mapAt, creatureOf, threatOf, fingerprint,
+  rulesRecord, sizeOf, nextSize, levelOf, allowance,
 } from './engine.js';
+import { Library } from './library.js';
+import { openEditor } from './editor.js';
+import { blankModel, fromPackage, readRulesFile, toPackage, NOTICE } from './book.js';
 import { aboveState, belowState, aboveSpots, belowSpots, tileWords, aKey, bKey, forget } from './places.js';
 import { PALETTE, PALETTE_GROUPS, tileName } from './dorf/tiles.js';
 import { SANDBOX_KINDS } from './delve/rules.js';
 import { PIECES, ROOMS } from './delve/pieces.js';
 import * as Dorf from './dorf/rules.js';
 import { t, tr, num, setLang, getLang, LANGS } from './i18n.js';
-import { lineText, resName, facName, defenderName, charName } from './text.js';
+import { lineText, resName, facName, defenderName, charName, sizeName } from './text.js';
 import { sheetHTML } from './sheet.js';
-import { toSave, fromSave, storeSave, listSaves, loadStored } from './saves.js';
+import { toSave, fromSave, storeSave, listSaves, loadStored, bindRules } from './saves.js';
 import { Party } from './party.js';
 import { Realtime, randomToken } from './realtime.js';
 import { keepForOffline } from './install.js';
@@ -33,7 +37,8 @@ const SERVER = params.get('server') || 'wss://lilienstern.fantasymaps.org/rt';
 const views = new Views($('cAbove'), $('cBelow'));
 let SCHEMA = null;
 let SHIPPED = [];
-let CUSTOM = []; // imported packages: [{ dir, files }]
+let CUSTOM = []; // imported packages: [{ dir, files, room? }] (room: the DM's rules, sent to this player's room: read-only)
+let LIB = null; // the group's rules library (IndexedDB, js/library.js), if this browser has one
 let SET = null;
 let state = null;
 const ctxCache = new Map();
@@ -53,6 +58,11 @@ const readText = async (p) => { const r = await fetch(p); if (!r.ok) throw new E
 function makeSet(custom) {
   return loadPackages([...SHIPPED, ...custom.map((p) => ({ ...p, origin: 'imported' }))], SCHEMA);
 }
+const L = (en, it) => (getLang() === 'it' ? it : en);
+/** The group's own (private) package the bastion runs, if any. */
+const ownRules = () => ctx().packages.find((p) => p.private) || null;
+/** What travels with the room's snaps: the DM's own rules, for the players of that room only. */
+const rulesExtra = () => (CUSTOM.length ? { rules: { packages: CUSTOM.map((p) => ({ dir: p.dir, files: p.files })), private: true } } : null);
 
 function ctx() {
   const k = JSON.stringify([SET.hash, state.settings.preset, state.settings.toggles, state.settings.params]);
@@ -150,6 +160,18 @@ function renderStores() {
   const c = ctx();
   const chip = (label, value, title, cls = '') => `<button class="chip ${cls}" title="${esc(title)}" data-tip="${esc(title)}"><span class="lbl">${esc(label)}</span><b>${esc(value)}</b></button>`;
   const out = [];
+  if (c.sys) {
+    // A bastion system's stores: coin, then the book's goods.
+    const goods = Object.values(c.cat.resources).filter((r) => r.scope === 'global' && r.id.startsWith('Book.'));
+    out.push(chip(t('coin'), `${num(state.stores.Coin || 0, 0)} ${t('gp')}`, tr(c.cat.resources.Coin, 'text') || t('coin'), (state.stores.Coin || 0) < 30 ? 'warn' : ''));
+    for (const r of goods) out.push(chip(tr(r), num(state.stores[r.id] || 0), `${tr(r)}${r.unit ? ` (${r.unit})` : ''}`));
+    const hire = Object.values(state.facilities).reduce((a, f) => a + (f.status !== 'building' ? facDef(c, f).hirelings || 0 : 0), 0);
+    out.push(chip(t('staff'), hire, L('Hirelings: those who come with each facility (your rules say how many).', 'Salariati: quelli che arrivano con ogni struttura (le vostre regole dicono quanti).')));
+    out.push(chip(t('defenders'), Object.keys(state.defenders).length, L('Defenders: an attack may take some of them.', 'Difensori: un attacco può portarne via alcuni.')));
+    out.push(chip(L('Rules', 'Regole'), L('your own', 'vostre'), L('Your group’s own rules (private): menu › Rules.', 'Regole del vostro gruppo (private): menu › Regole.'), 'gold'));
+    $('stores').innerHTML = out.join('');
+    return;
+  }
   for (const [id] of CHIPS) {
     const r = c.cat.resources[id];
     out.push(chip(id === 'Bastion.Recruits' ? t('recruitsChip') : resName(c, id), `${num(state.stores[id] || 0, 0)}${id === 'Coin' ? ` ${t('gp')}` : ''}`, tr(r, 'text') || resName(c, id), id === 'Coin' && (state.stores.Coin || 0) < 30 ? 'warn' : ''));
@@ -172,6 +194,16 @@ function renderViewSwitch() {
 
 // The step guide: where a new bastion is, and the one thing to do next.
 function steps() {
+  if (ctx().sys) {
+    // A bastion system: land to build on, a facility from the book, an order, a turn.
+    const facs = Object.values(state.facilities);
+    return [
+      { id: 'lay1', phase: 1, done: state.above.moves.length >= 1 || state.below.moves.length >= 1, go: () => { switchView('above'); ui.tab = 'build'; setMode('above', { t: 'lay', kind: { base: 'grass' } }); toast(t('laying')); } },
+      { id: 'build1', phase: 2, done: facs.length >= 1, go: () => { switchView('above'); setMode('above', { t: 'select' }); toast(t('tapTile')); } },
+      { id: 'order1', phase: 4, done: facs.some((f) => f.order) || state.turn >= 1, go: () => { ui.tab = 'facilities'; } },
+      { id: 'advance', phase: 5, done: state.turn >= 1, go: () => { ui.tab = 'time'; } },
+    ];
+  }
   const above = Object.values(state.facilities).filter((f) => f.view === 'above' && f.type !== 'keep');
   const below = Object.values(state.facilities).filter((f) => f.view === 'below');
   return [
@@ -187,6 +219,14 @@ function steps() {
 function advice() {
   const c = ctx();
   const out = [];
+  if (c.sys) {
+    const idle = Object.values(state.facilities).filter((f) => f.status === 'ready' && Object.keys(facDef(c, f).orders).length && !f.order);
+    if (idle.length) out.push(L(`The ${facName(c, idle[0].type)} has no order.`, `${facName(c, idle[0].type)} non ha un ordine.`));
+    const damaged = Object.values(state.facilities).filter((f) => f.status === 'damaged');
+    if (damaged.length) out.push(L(`The ${facName(c, damaged[0].type)} is damaged: repair it.`, `${facName(c, damaged[0].type)} è danneggiata: riparala.`));
+    if (!out.length) out.push(L('Give orders, let turns pass, roll on your tables (Time tab).', 'Date ordini, lasciate passare i turni, tirate sulle vostre tabelle (scheda Tempo).'));
+    return out;
+  }
   if (state.pending.length) out.push(getLang() === 'it' ? `Una scelta attende risposta (scheda Tempo).` : 'A choice waits for an answer (Time tab).');
   const idle = Object.values(state.facilities).filter((f) => f.status === 'ready' && Object.keys(facDef(c, f).orders).length && !f.order);
   if (idle.length) out.push(getLang() === 'it' ? `${facName(c, idle[0].type)} non ha un ordine.` : `The ${facName(c, idle[0].type)} has no order.`);
@@ -306,7 +346,13 @@ function facLine(f) {
   const room = staffRoom(state, c, f);
   const at = staffAt(state, f.id);
   const staff = ['skilled', 'untrained'].filter((r) => room[r]).map((r) => `${at.filter((s) => s.role === r).length}/${room[r]}`).join(' + ');
-  const status = f.status === 'ready' ? (f.order ? tr(d.orders[f.order]) : t('noOrder')) : t(`status_${f.status}`, { n: f.left });
+  let status = f.status === 'ready' ? (f.order ? tr(d.orders[f.order]) : t('noOrder')) : t(`status_${f.status}`, { n: f.left });
+  if (c.sys && f.status === 'ready' && f.task) status += ` · ${L(`${f.task.left} days left`, `mancano ${f.task.left} giorni`)}`;
+  if (c.sys) {
+    const z = sizeOf(c, f);
+    const cat = c.sys.categories[d.category];
+    return `<button class="fac-row ${f.status}" data-open="${f.id}"><b>${esc(tr(d))}</b><span>${esc([cat ? tr(cat) : '', z ? sizeName(c, z.id) : '', f.owner ? charName(state, f.owner) : ''].filter(Boolean).join(' · '))}</span><span class="st">${esc(status)}</span>${d.hirelings ? `<span class="pp">${esc(t('staff'))} ${d.hirelings}</span>` : ''}</button>`;
+  }
   return `<button class="fac-row ${f.status}" data-open="${f.id}"><b>${esc(tr(d))}</b><span>${esc(f.view === 'above' ? t('above') : t('below'))}${f.owner ? ` · ${esc(charName(state, f.owner))}` : ''}</span><span class="st">${esc(status)}</span>${staff ? `<span class="pp">${esc(t('staff'))} ${staff}</span>` : ''}</button>`;
 }
 
@@ -334,12 +380,12 @@ function panelFacilities() {
   const loose = Object.values(state.staff).filter((s) => !s.at);
   return `<p class="small legend">${esc(t('legend'))}</p><div class="list">${facs.map(facLine).join('')}</div>
     ${loose.length ? `<p class="warn">${loose.length} ${getLang() === 'it' ? 'salariati senza posto: aprilo da una struttura con spazio.' : 'hirelings without a post: give them one from a facility with room.'}</p>` : ''}
-    <h3>${esc(t('defenders'))} <small>${esc(t('housing', { n: Object.keys(state.defenders).length, m: housing(state, c) }))} · ${esc(t('recruits'))} ${num(state.stores['Bastion.Recruits'] || 0, 0)}</small></h3>
+    <h3>${esc(t('defenders'))} <small>${c.sys ? `${Object.keys(state.defenders).length}` : `${esc(t('housing', { n: Object.keys(state.defenders).length, m: housing(state, c) }))} · ${esc(t('recruits'))} ${num(state.stores['Bastion.Recruits'] || 0, 0)}`}</small></h3>
     <div class="defs">${defRows}</div>
-    <p class="small">${esc(t('defenceSum', { n: num(def.total) }))}: ${esc(def.parts.map((p) => `${p.what === 'defenders' ? defenderName(c, p.kind) : p.what === 'facility' ? facName(c, p.type) : getLang() === 'it' ? 'abitanti' : 'villagers'} ${num(p.n)}`).join(' + '))}</p>
-    <h3>${getLang() === 'it' ? 'Produzione da prendere (prezzi SRD)' : 'Made in the bastion (SRD prices)'}</h3>${items}
+    ${c.sys ? '' : `<p class="small">${esc(t('defenceSum', { n: num(def.total) }))}: ${esc(def.parts.map((p) => `${p.what === 'defenders' ? defenderName(c, p.kind) : p.what === 'facility' ? facName(c, p.type) : getLang() === 'it' ? 'abitanti' : 'villagers'} ${num(p.n)}`).join(' + '))}</p>`}
+    ${items ? `<h3>${getLang() === 'it' ? 'Produzione da prendere (prezzi SRD)' : 'Made in the bastion (SRD prices)'}</h3>${items}` : ''}
     <h3>${getLang() === 'it' ? 'Scorte' : 'Stores'}</h3><div class="stores-all">${Object.values(c.cat.resources).filter((r) => r.scope === 'global' && !r.stock && !r.id.includes('Switch') && !r.id.startsWith('Labour')).map((r) => `<span title="${esc(tr(r, 'text'))}">${esc(resName(c, r.id))} <b>${num(state.stores[r.id] || 0)}</b></span>`).join('')}</div>
-    <p class="small">${getLang() === 'it' ? 'Le merci oltre' : 'Goods beyond'} ${num(storageCap(state, c))} ${getLang() === 'it' ? 'per tipo vanno a male (i magazzini ne tengono di più).' : 'of a kind spoil (storerooms keep more).'}</p>`;
+    ${c.sys ? '' : `<p class="small">${getLang() === 'it' ? 'Le merci oltre' : 'Goods beyond'} ${num(storageCap(state, c))} ${getLang() === 'it' ? 'per tipo vanno a male (i magazzini ne tengono di più).' : 'of a kind spoil (storerooms keep more).'}</p>`}`;
 }
 
 // ---- Time
@@ -366,13 +412,29 @@ function panelTime() {
       <label class="custom">${esc(t('customDays'))} <input id="iDays" type="number" min="1" max="3650" value="${td}" inputmode="numeric"><button id="bDays">OK</button></label>
     </div>
     <p class="small">${getLang() === 'it' ? `Un turno dura ${td} giorni. Alla fine di ogni turno: paghe e scorte, un evento (forse), il registro.` : `A turn is ${td} days. At the end of each: stores, maybe an event, the log.`}</p>` : `<p>${esc(t('dmOnly'))}</p>`}
-    <h3>${esc(t('defenceTitle'))}: ${num(def.total)}</h3>
+    ${c.sys ? bookTimeTools(c, dm) : `<h3>${esc(t('defenceTitle'))}: ${num(def.total)}</h3>
     <p class="small">${esc(def.parts.map((p) => `${p.what === 'defenders' ? defenderName(c, p.kind) : p.what === 'facility' ? facName(c, p.type) : getLang() === 'it' ? 'abitanti' : 'villagers'} ${num(p.n)}`).join(' + '))}${def.factors.length ? ` (${esc(def.factors.map((f) => `${f.what} ×${num(f.k, 2)}`).join(', '))})` : ''}</p>
-    <p class="small">${getLang() === 'it' ? 'Un attacco somma la minaccia dei predoni (PE SRD ÷ 25). Difesa ÷ attacco, dopo un d6 di sorte: 1,5 messi in fuga, 1 respinti, 0,6 breccia, meno saccheggio.' : 'An attack adds up its raiders\' threat (SRD XP ÷ 25). Defence ÷ attack, after a d6 of fortune: 1.5 routed, 1 held, 0.6 breached, less sacked.'}</p>
-    ${dm ? `<h3>${getLang() === 'it' ? 'Strumenti del Master' : 'Dungeon Master'}</h3><div class="advance">
+    <p class="small">${getLang() === 'it' ? 'Un attacco somma la minaccia dei predoni (PE SRD ÷ 25). Difesa ÷ attacco, dopo un d6 di sorte: 1,5 messi in fuga, 1 respinti, 0,6 breccia, meno saccheggio.' : 'An attack adds up its raiders\' threat (SRD XP ÷ 25). Defence ÷ attack, after a d6 of fortune: 1.5 routed, 1 held, 0.6 breached, less sacked.'}</p>`}
+    ${dm && !c.sys ? `<h3>${getLang() === 'it' ? 'Strumenti del Master' : 'Dungeon Master'}</h3><div class="advance">
       <button id="bEvent">${esc(t('stageEvent'))}</button>
       <select id="sAttack"><option value="">${esc(t('stageAttack'))}…</option>${attacks.map((a) => `<option value="${a.id}">${esc(tr(a, 'label'))}</option>`).join('')}</select>
       <button id="bLore" ${(state.stores['Bastion.Lore'] || 0) >= 10 && !state.foretold ? '' : 'disabled'}>${getLang() === 'it' ? 'Studia il futuro (10 sapere)' : 'Study what is coming (10 lore)'}</button>
+    </div>` : ''}`;
+}
+
+/** The Time tab's tools for a bastion system: its tables (roll one by hand) and its attack rule. */
+function bookTimeTools(c, dm) {
+  const A = c.sys.attack;
+  const when = (tb) => (tb.when === 'manual' ? L('by hand', 'a mano') : tb.when === 'turn' ? (tb.every > 1 ? L(`every ${tb.every} turns`, `ogni ${tb.every} turni`) : L('every turn', 'ogni turno')) : `${tb.when === 'order_all' ? L('when every facility that can is given', 'quando a ogni struttura che può è dato') : L('when a facility is given', 'quando a una struttura è dato')} “${tr(c.sys.orderKinds.find((k) => k.id === tb.order_kind)) || tb.order_kind}”`);
+  const attackText = !A || A.method === 'none' ? L('These rules have no attacks.', 'Queste regole non hanno attacchi.')
+    : A.method === 'sum' ? L('An attack: OpenBastion’s sum, raiders’ threat against the defence.', 'Un attacco: la somma di OpenBastion, minaccia dei predoni contro la difesa.')
+      : L(`An attack rolls ${A.count.text || A.count.value} d${A.sides}${A.modifiers.length ? ' (facilities change it)' : ''}; each ${A.lose_on.join(' or ')} takes a defender${A.undefended_damage ? `; with none, ${A.undefended_damage} facilit${A.undefended_damage > 1 ? 'ies are' : 'y is'} damaged` : ''}.`, `Un attacco tira ${A.count.text || A.count.value} d${A.sides}${A.modifiers.length ? ' (le strutture lo cambiano)' : ''}; ogni ${A.lose_on.join(' o ')} toglie un difensore${A.undefended_damage ? `; senza difensori, ${A.undefended_damage} struttur${A.undefended_damage > 1 ? 'e danneggiate' : 'a danneggiata'}` : ''}.`);
+  return `<h3>${L('Event tables', 'Tabelle degli eventi')}</h3>
+    ${c.sys.tables.length ? `<ul class="small">${c.sys.tables.map((tb) => `<li><b>${esc(tr(tb))}</b> ${esc(tb.diceText)} · ${esc(when(tb))}${c.toggles.events ? '' : L(' (events are switched off)', ' (eventi spenti)')}</li>`).join('')}</ul>` : `<p class="small">${L('No event tables.', 'Nessuna tabella.')}</p>`}
+    <h3>${L('Attacks', 'Attacchi')}</h3><p class="small">${esc(attackText)} ${L('Defenders', 'Difensori')}: ${Object.keys(state.defenders).length}.</p>
+    ${dm ? `<h3>${L('Dungeon Master', 'Strumenti del Master')}</h3><div class="advance">
+      ${c.sys.tables.length ? `<select id="sTable"><option value="">${L('Roll on a table…', 'Tira su una tabella…')}</option>${c.sys.tables.map((tb) => `<option value="${esc(tb.id)}">${esc(tr(tb))} (${esc(tb.diceText)})</option>`).join('')}</select>` : ''}
+      ${A && A.method !== 'none' ? `<button id="bBookAttack">${esc(t('stageAttack'))}</button>` : ''}
     </div>` : ''}`;
 }
 
@@ -426,7 +488,7 @@ function panelParty() {
         ${chars.length ? '' : `<p class="small">${getLang() === 'it' ? 'Aggiungi i personaggi qui sotto: ognuno avrà le sue strutture.' : 'Add the characters below: each will have their own facilities.'}</p>`}</div>`;
   return `${who}
     <h3>${getLang() === 'it' ? 'Personaggi' : 'Characters'}</h3>
-    <div class="chars">${chars.map((x) => `<div class="char"><b>${esc(x.name)}</b>${x.player ? ` <small>(${esc(x.player)})</small>` : ''} <small>${Object.values(state.facilities).filter((f) => f.owner === x.id).map((f) => facName(c, f.type)).join(', ')}</small>${isDM() ? `<button data-unchar="${x.id}" aria-label="remove">✕</button>` : ''}</div>`).join('') || '<p class="small">—</p>'}</div>
+    <div class="chars">${chars.map((x) => `<div class="char"><b>${esc(x.name)}</b>${x.player ? ` <small>(${esc(x.player)})</small>` : ''}${c.sys ? ` <label class="lvl">${L('level', 'livello')} <input type="number" min="0" max="30" value="${levelOf(state, c, x.id)}" data-level="${x.id}" ${isDM() ? '' : 'disabled'} inputmode="numeric"></label>` : ''} <small>${Object.values(state.facilities).filter((f) => f.owner === x.id).map((f) => facName(c, f.type)).join(', ')}</small>${isDM() ? `<button data-unchar="${x.id}" aria-label="remove">✕</button>` : ''}</div>`).join('') || '<p class="small">—</p>'}</div>
     ${isDM() ? `<div class="advance"><input id="iChar" placeholder="${getLang() === 'it' ? 'Nome del personaggio' : 'Character name'}" maxlength="40"><button id="bAddChar">+</button></div>` : ''}
     <h3>${getLang() === 'it' ? 'Versa oro nel tesoro' : 'Pay gold into the treasury'}</h3>
     <div class="advance"><input id="iDeposit" type="number" min="1" value="100" inputmode="numeric"><button id="bDeposit">${esc(t('gp'))} →</button></div>
@@ -444,7 +506,8 @@ function renderCard() {
   el.hidden = false;
   let body = '';
   const title = placeTitle(key);
-  if (f) body = facilityCard(f);
+  if (f) body = c.sys ? bookFacilityCard(f) : facilityCard(f);
+  else if (c.sys) body = bookBuildList(key);
   else {
     const opts = Object.values(c.cat.facilities).filter((d) => (key.startsWith('a:') ? d.where !== 'below' : d.where !== 'above'));
     const rows = opts.map((d) => ({ d, ok: canBuild(state, c, d.id, key), land: d.needs ? landPreview(state, c, d.needs, key) * 2 > 0.4 : true })).filter((x) => x.ok.ok || x.ok.why === 'requires' || x.ok.why === 'unique');
@@ -460,6 +523,70 @@ function renderCard() {
   }
   el.innerHTML = `<div class="card-head"><h3>${esc(title)}</h3><button class="close" id="bCardClose" aria-label="${esc(t('close'))}">✕</button></div><div class="card-body">${body}</div>`;
   wireCard();
+}
+
+/** What can be built here from a bastion system: who it is for, and the gates of each. */
+function bookBuildList(key) {
+  const c = ctx();
+  const dm = isDM();
+  const owner = dm ? ui.buildFor || null : ui.me;
+  const unit = tr(c.sys, 'space_unit');
+  const opts = Object.values(c.cat.facilities).filter((d) => (key.startsWith('a:') ? d.where !== 'below' : d.where !== 'above'));
+  const rows = opts.map((d) => ({ d, ok: canBuild(state, c, d.id, key, owner) })).filter((x) => x.ok.ok || ['level', 'count', 'requires', 'unique'].includes(x.ok.why));
+  rows.sort((a, b) => (a.ok.ok ? 0 : 1) - (b.ok.ok ? 0 : 1));
+  const forWho = dm && state.characters.length ? `<label class="owner">${L('Build for', 'Costruisci per')} <select id="sBuildFor"><option value="">${esc(t('nobody'))}</option>${state.characters.map((x) => `<option value="${x.id}" ${ui.buildFor === x.id ? 'selected' : ''}>${esc(x.name)} (${L('level', 'livello')} ${levelOf(state, c, x.id)})</option>`).join('')}</select></label><p class="small">${L('Level gates apply to a character’s facilities; the bastion’s own are the DM’s call.', 'I livelli richiesti valgono per le strutture di un personaggio; quelle del bastione le decide il Master.')}</p>` : '';
+  const why = (ok, d) => (ok.why === 'level' ? L(`Needs level ${ok.need} (this character is ${ok.level}).`, `Richiede il livello ${ok.need} (il personaggio è al ${ok.level}).`)
+    : ok.why === 'count' ? L(`At level ${ok.level}: ${ok.may} of the ${tr(c.sys.categories[ok.category]) || ok.category} kind, and there ${ok.have === 1 ? 'is' : 'are'} ${ok.have}.`, `Al livello ${ok.level}: ${ok.may} di categoria ${tr(c.sys.categories[ok.category]) || ok.category}, e ce ne sono ${ok.have}.`)
+      : t(`why_${ok.why}`, { what: ok.requires ? facName(c, ok.requires) : '' }));
+  const list = rows.map(({ d, ok }) => {
+    const z = c.sys.sizes.find((x) => x.id === d.size);
+    const cat = c.sys.categories[d.category];
+    const cost = Object.entries(d.build).filter(([k]) => k !== 'days').map(([k, v]) => `${num(v)} ${k === 'Coin' ? t('gp') : resName(c, k).toLowerCase()}`).join(', ') || L('free', 'gratis');
+    const short = c.toggles.costs ? Object.entries(d.build).filter(([k, v]) => k !== 'days' && (state.stores[k] || 0) + 1e-9 < v).map(([k]) => resName(c, k)) : [];
+    const facts = [cat ? tr(cat) : '', d.level ? L(`level ${d.level}+`, `livello ${d.level}+`) : '', z ? `${sizeName(c, z.id)}${z.space ? ` (${z.space} ${unit})` : ''}` : '', d.hirelings ? `${d.hirelings} ${t('staff').toLowerCase()}` : ''].filter(Boolean).join(' · ');
+    return `<div class="build-opt ${ok.ok ? '' : 'no'}"><div><b>${esc(tr(d))}</b> <small>${esc(cost)} · ${esc(t('days', { n: c.toggles.buildtime ? d.build.days || 0 : 0 }))}</small><p class="small">${esc(facts)}</p>${tr(d, 'text') ? `<p>${esc(tr(d, 'text'))}</p>` : ''}${Object.keys(d.orders).length ? `<p class="small">${t('order')}: ${esc(Object.values(d.orders).map((o) => tr(o)).join(', '))}</p>` : ''}${ok.ok ? '' : `<p class="why">${esc(why(ok, d))}</p>`}${ok.ok && short.length ? `<p class="why">${esc(t('notEnough', { what: short.join(', ') }))}</p>` : ''}</div>${ok.ok ? `<button class="primary" data-build="${d.id}" ${short.length ? 'disabled' : ''}>${esc(t('buildHere'))}</button>` : ''}</div>`;
+  }).join('');
+  return `${forWho}${list ? `<div class="build-list">${list}</div>` : `<p>${esc(Object.keys(c.cat.facilities).length ? t('nothingFits') : L('Your rules have no facilities yet: menu › Rules › Your own rules.', 'Le vostre regole non hanno ancora strutture: menu › Regole › Le vostre regole.'))}</p>`}`;
+}
+
+/** A facility of a bastion system: its category, size, hirelings, orders and their outcomes. */
+function bookFacilityCard(f) {
+  const c = ctx();
+  const d = facDef(c, f);
+  const mine = isDM() || !f.owner || f.owner === ui.me;
+  const z = sizeOf(c, f);
+  const next = nextSize(c, f);
+  const cat = c.sys.categories[d.category];
+  const unit = tr(c.sys, 'space_unit');
+  const status = t(`status_${f.status}`, { n: f.left });
+  const owners = state.characters.length && isDM() ? `<label class="owner">${esc(t('owner'))} <select data-owner="${f.id}"><option value="">${esc(t('nobody'))}</option>${state.characters.map((x) => `<option value="${x.id}" ${f.owner === x.id ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select></label>` : f.owner ? `<p class="small">${esc(t('owner'))}: ${esc(charName(state, f.owner))}</p>` : '';
+  const amounts = (tbl) => Object.entries(tbl || {}).map(([r, a]) => `${a.text || num(a.value)} ${r === 'Coin' ? t('gp') : resName(c, r).toLowerCase()}`).join(', ');
+  const orders = Object.values(d.orders).map((o) => {
+    const on = f.order === o.id;
+    const kind = c.sys.orderKinds.find((k) => k.id === o.kind);
+    const outs = o.outcomes || [];
+    const sel = on && f.task?.option ? f.task.option : outs[0]?.id;
+    const days = (x) => x?.days ?? o.days ?? turnDays(state, c);
+    const describe = (x) => [x.gives && Object.keys(x.gives).length ? `→ ${amounts(x.gives)}` : '', x.costs?.Coin ? `${num(x.costs.Coin)} ${t('gp')}` : '', t('days', { n: days(x) }), x.rollDice ? L(`check ${x.roll} ≥ ${x.dc}${Object.keys(x.fails).length ? `, else ${amounts(x.fails)}` : ''}`, `prova ${x.roll} ≥ ${x.dc}${Object.keys(x.fails).length ? `, se no ${amounts(x.fails)}` : ''}`) : '', Object.keys(x.defenders || {}).length ? `+ ${Object.entries(x.defenders).map(([k, a]) => `${a.text || num(a.value)} ${defenderName(c, k)}`).join(', ')}` : ''].filter(Boolean).join(' · ');
+    return `<div class="order ${on ? 'on' : ''}"><div><b>${esc(tr(o))}</b>${kind && tr(kind) !== tr(o) ? ` <small>(${esc(tr(kind))})</small>` : ''}${o.repeat ? ` <small>${L('starts again when done', 'ricomincia quando finisce')}</small>` : ''}
+      ${on && f.task ? `<p class="small ok">${L(`At work: ${f.task.left} days left.`, `Al lavoro: mancano ${f.task.left} giorni.`)}</p>` : ''}
+      ${outs.length ? `<select data-option="${o.id}" ${mine ? '' : 'disabled'} aria-label="${esc(L('Outcome', 'Esito'))}">${outs.map((x) => `<option value="${esc(x.id)}" ${x.id === sel ? 'selected' : ''}>${esc(tr(x))} · ${esc(describe(x))}</option>`).join('')}</select>` : `<p class="small">${esc(t('days', { n: days(null) }))}</p>`}</div>
+      ${mine && f.status === 'ready' ? `<button class="${on ? '' : 'primary'}" data-bookorder="${o.id}">${on ? L('Again', 'Di nuovo') : L('Give this order', 'Dai l’ordine')}</button>` : ''}</div>`;
+  }).join('');
+  const mods = (c.sys.attack?.modifiers || []).filter((m) => m.facility === f.type);
+  const enlargeCost = next ? Object.entries(next.enlarge).filter(([k]) => k !== 'days').map(([k, v]) => `${num(v)} ${k === 'Coin' ? t('gp') : resName(c, k).toLowerCase()}`).join(', ') : '';
+  return `<p class="fac-sub"><b>${esc(tr(d))}</b> · ${esc(status)}${cat ? ` · ${esc(tr(cat))}` : ''}${z ? ` · ${esc(t('size'))}: ${esc(sizeName(c, z.id))}${z.space ? ` (${z.space} ${esc(unit)})` : ''}` : ''}${d.hirelings ? ` · ${esc(t('staff'))}: ${d.hirelings}` : ''}${d.level ? ` · ${L('level', 'livello')} ${d.level}+` : ''}</p>
+    ${tr(d, 'text') ? `<p>${esc(tr(d, 'text'))}</p>` : ''}
+    ${d.notes ? `<p class="small">${esc(d.notes)}</p>` : ''}${d.source ? `<p class="small">${L('Source', 'Fonte')}: ${esc(d.source)}</p>` : ''}
+    ${owners}
+    ${orders ? `<h4>${esc(t('order'))}</h4><div class="orders book">${orders}</div>${f.order && mine ? `<button data-bookorder="">${esc(t('noOrder'))}</button>` : ''}` : ''}
+    ${mods.length ? `<p class="small">${L('In an attack', 'In un attacco')}: ${esc(mods.map((m) => `${m.dice > 0 ? '+' : ''}${m.dice} ${L('dice', 'dadi')}`).join(', '))}</p>` : ''}
+    <div class="card-actions">
+      ${f.pending ? `<span class="small">${L('Enlarging', 'Ampliamento')}: ${f.pending.left} ${L('days', 'giorni')}</span>` : ''}
+      ${mine && f.status === 'ready' && !f.pending && next && cat?.enlarge !== false ? `<button data-bookenlarge="${f.id}">${esc(t('enlarge'))}: ${esc(sizeName(c, next.id))} <small>${esc(enlargeCost)}${next.enlarge.days ? ` · ${esc(t('days', { n: next.enlarge.days }))}` : ''}</small></button>` : ''}
+      ${mine && f.status === 'damaged' ? `<button class="primary" data-repair="${f.id}">${esc(t('repair'))}</button>` : ''}
+      ${mine ? `<button class="danger" data-demolish="${f.id}">${esc(t('demolish'))}</button>` : ''}
+    </div>`;
 }
 
 function placeTitle(key) {
@@ -542,6 +669,9 @@ function wirePanel() {
   if ($('bEvent')) $('bEvent').onclick = () => act({ op: 'event' });
   if ($('sAttack')) $('sAttack').onchange = (e) => { if (e.target.value) act({ op: 'raid', id: e.target.value }); };
   if ($('bLore')) $('bLore').onclick = () => act({ op: 'research', what: 'foretell' });
+  if ($('sTable')) $('sTable').onchange = (e) => { if (e.target.value) act({ op: 'roll', table: e.target.value }); };
+  if ($('bBookAttack')) $('bBookAttack').onclick = () => act({ op: 'raid', book: true });
+  p.querySelectorAll('[data-level]').forEach((x) => { x.onchange = () => act({ op: 'character', level: { id: x.dataset.level, level: Number(x.value) } }); });
   if ($('sMe')) $('sMe').onchange = (e) => { ui.me = e.target.value; render(); };
   if ($('bAddChar')) $('bAddChar').onclick = () => { const n = $('iChar').value.trim(); if (n) act({ op: 'character', add: { name: n } }); };
   p.querySelectorAll('[data-unchar]').forEach((b) => { b.onclick = () => act({ op: 'character', remove: b.dataset.unchar }); });
@@ -559,8 +689,11 @@ function wirePanel() {
 function wireCard() {
   const el = $('card');
   $('bCardClose').onclick = () => { ui.card = null; render(); };
-  el.querySelectorAll('[data-build]').forEach((b) => { b.onclick = async () => { const owner = isDM() ? null : ui.me; if (await act({ op: 'build', type: b.dataset.build, at: ui.card, ...(owner ? {} : {}) })) tally('build'); }; });
+  el.querySelectorAll('[data-build]').forEach((b) => { b.onclick = async () => { const owner = isDM() && ctx().sys ? { owner: ui.buildFor || null } : {}; if (await act({ op: 'build', type: b.dataset.build, at: ui.card, ...owner })) tally('build'); }; });
+  if ($('sBuildFor')) $('sBuildFor').onchange = (e) => { ui.buildFor = e.target.value || null; renderCard(); };
   const f = ui.card && facilityAt(state, ui.card);
+  el.querySelectorAll('[data-bookorder]').forEach((b) => { b.onclick = () => { const o = b.dataset.bookorder; const sel = el.querySelector(`select[data-option="${o}"]`); act({ op: 'order', fid: f.id, order: o || null, ...(sel ? { option: sel.value } : {}) }); }; });
+  el.querySelectorAll('[data-bookenlarge]').forEach((b) => { b.onclick = () => act({ op: 'enlarge', fid: f.id }); });
   el.querySelectorAll('[data-hire]').forEach((b) => { b.onclick = () => act({ op: 'hire', fid: f.id, role: b.dataset.hire }); });
   el.querySelectorAll('[data-assign]').forEach((b) => { b.onclick = () => act({ op: 'assign', sid: b.dataset.assign, fid: f.id }); });
   el.querySelectorAll('[data-dismiss]').forEach((b) => { b.onclick = () => act({ op: 'dismiss', sid: b.dataset.dismiss }); });
@@ -872,9 +1005,10 @@ async function copy(text) {
   try { await navigator.clipboard.writeText(text); toast(t('copied')); } catch { prompt('', text); }
 }
 
-function welcome() {
+async function welcome() {
   const saves = listSaves(store.raw);
-  const presets = SET ? compileRules(SET, {}).cat.presets : [];
+  const lib = LIB ? await LIB.list().catch(() => []) : [];
+  const presets = compileRules(makeSet([]), {}).cat.presets;
   modal(`<div class="welcome">
     <h2>${esc(t('welcomeTitle'))}</h2>
     <p class="lead">${esc(t('welcome1'))}</p>
@@ -884,22 +1018,37 @@ function welcome() {
     <h3>${esc(t('newBastion'))}</h3>
     <label>${esc(t('bastionName'))} <input id="wName" value="${esc(t('defaultName'))}" maxlength="60"></label>
     <label>${esc(t('characters'))} <textarea id="wChars" rows="2" placeholder="Kara&#10;Odo"></textarea></label>
-    <fieldset class="presets"><legend>${esc(t('preset'))}</legend>${presets.map((p, i) => `<label class="preset"><input type="radio" name="wPreset" value="${p.id}" ${p.id === 'keep' || (!i && !presets.some((x) => x.id === 'keep')) ? 'checked' : ''}><span><b>${esc(tr(p))}</b><small>${esc(tr(p, 'text'))}</small></span></label>`).join('')}</fieldset>
+    <label>${L('Rules', 'Regole')} <select id="wRules"><option value="">${L('OpenBastion’s original rules', 'Le regole originali di OpenBastion')}</option>${lib.map((e) => `<option value="${esc(e.id)}">${esc(e.name)} ${L('(your own, private)', '(vostre, private)')}</option>`).join('')}</select></label>
+    ${lib.length ? '' : `<p class="small">${L('Own the book? Type its bastion rules in for your group: menu › Rules › Your own rules.', 'Avete il manuale? Inserite le sue regole del bastione per il vostro gruppo: menu › Regole › Le vostre regole.')}</p>`}
+    <fieldset class="presets" id="wPresets"><legend>${esc(t('preset'))}</legend>${presets.map((p, i) => `<label class="preset"><input type="radio" name="wPreset" value="${p.id}" ${p.id === 'keep' || (!i && !presets.some((x) => x.id === 'keep')) ? 'checked' : ''}><span><b>${esc(tr(p))}</b><small>${esc(tr(p, 'text'))}</small></span></label>`).join('')}</fieldset>
     <div class="row"><button class="primary big" id="wStart">${esc(t('start'))}</button><span class="lang">${LANGS.map((l) => `<button data-lang="${l}" class="${getLang() === l ? 'on' : ''}">${l.toUpperCase()}</button>`).join('')}</span></div>
   </div>`);
   $('modalBody').querySelectorAll('[data-continue]').forEach((b) => { b.onclick = () => { const s = loadStored(store.raw, b.dataset.continue); if (s) { closeModal(); useSaved(s); } }; });
   $('modalBody').querySelectorAll('[data-lang]').forEach((b) => { b.onclick = () => { setLang(b.dataset.lang); store.set('openbastion.lang', b.dataset.lang); welcome(); }; });
-  $('wStart').onclick = () => {
+  $('wRules').onchange = (e) => { $('wPresets').hidden = !!e.target.value; };
+  $('wStart').onclick = async () => {
     const name = $('wName').value.trim() || t('defaultName');
     const chars = $('wChars').value.split('\n').map((x) => x.trim()).filter(Boolean).map((n) => ({ name: n }));
-    const preset = $('modalBody').querySelector('input[name=wPreset]:checked')?.value || 'keep';
+    const own = $('wRules').value;
+    const preset = own ? 'standard' : $('modalBody').querySelector('input[name=wPreset]:checked')?.value || 'keep';
+    let rules = [];
+    if (own) {
+      const e = await LIB.get(own);
+      rules = e.packages;
+      try { makeSet(rules); } catch (err) { toast(err.errors ? err.errors[0] : err.message, 'bad', 7000); return; }
+    }
     closeModal();
-    newBastion({ name, characters: chars, preset });
+    newBastion({ name, characters: chars, preset, rules });
   };
 }
 
-function newBastion({ name, characters = [], preset = 'keep', seed = String(Math.floor(Math.random() * 1e9)), keep = true }) {
+function newBastion({ name, characters = [], preset = 'keep', seed = String(Math.floor(Math.random() * 1e9)), keep = true, rules = [] }) {
   forget();
+  // The rules the DM picked: OpenBastion's, or the group's own package.
+  CUSTOM = rules.map((p) => ({ dir: p.dir, files: p.files }));
+  SET = makeSet(CUSTOM);
+  ctxCache.clear();
+  if (CUSTOM.length && !compileRules(SET, {}).cat.presets.some((p) => p.id === preset)) preset = compileRules(SET, {}).cat.presets[0]?.id || preset;
   const toggles = characters.length ? { party: true } : {};
   const c = compileRules(SET, { preset, toggles });
   state = createBastion(c, { seed, name, preset, toggles, characters });
@@ -915,11 +1064,21 @@ function newBastion({ name, characters = [], preset = 'keep', seed = String(Math
   render();
 }
 
-function useSaved({ state: s, packages }) {
+/**
+ * Opens a saved bastion with the rules it was played with. A group's own package is found by id
+ * and hash in the save, in this browser's library, or in a file the player chooses; without it
+ * the save is not opened (never with other rules). Returns true if it opened.
+ */
+async function useSaved({ state: s, packages }, extra = []) {
+  const lib = LIB ? await LIB.packages().catch(() => []) : [];
+  const { packages: found, missing } = bindRules(s, [...extra, ...(packages || []), ...lib]);
+  if (missing.length) { askForRules({ state: s, packages }, missing); return false; }
+  let set;
+  try { set = makeSet(found); } catch (e) { askForRules({ state: s, packages }, rulesNeededOf(s), e.errors || [e.message]); return false; }
   forget();
-  if (packages?.length) {
-    try { CUSTOM = packages; SET = makeSet(CUSTOM); } catch (e) { toast(e.message, 'bad'); CUSTOM = []; SET = makeSet([]); }
-  } else if (CUSTOM.length) { CUSTOM = []; SET = makeSet([]); }
+  CUSTOM = found.map((p) => ({ ...p, room: (packages || []).find((q) => q.files === p.files)?.room || false }));
+  SET = set;
+  ctxCache.clear();
   state = s;
   lastTurns = state.log.length;
   ui.card = null;
@@ -929,6 +1088,48 @@ function useSaved({ state: s, packages }) {
   views.frame(state, ctx());
   save();
   render();
+  return true;
+}
+
+const rulesNeededOf = (s) => (s.rules?.packages || []).filter((p) => p.origin && p.origin !== 'shipped');
+
+/** A save whose own rules are not here: ask for their file (or go back); never open it with others. */
+function askForRules(saved, missing, errors = []) {
+  modal(`<h2>${L('This bastion needs its own rules', 'Questo bastione richiede le sue regole')}</h2>
+    <p>${L(`“${esc(saved.state.name)}” was played with your group’s own rules package, which is not in this browser:`, `“${esc(saved.state.name)}” è stato giocato con un pacchetto di regole del vostro gruppo, che non è in questo browser:`)}</p>
+    <ul>${missing.map((m) => `<li><b>${esc(m.name || m.id)}</b> <small>(${esc(m.id)}${m.hash ? ` · ${esc(m.hash)}` : ''})</small></li>`).join('')}</ul>
+    ${errors.length ? `<div class="errors"><ul>${errors.map((x) => `<li><code>${esc(x)}</code></li>`).join('')}</ul></div>` : ''}
+    <p class="small">${L('Choose its package file (.obrules.json), or a save that carries it. It will not be opened with other rules.', 'Scegliete il file del pacchetto (.obrules.json), o un salvataggio che lo contiene. Non verrà aperto con altre regole.')}</p>
+    <div class="row"><button class="primary" id="aChoose">${L('Choose the file', 'Scegli il file')}</button><button id="aBack">${L('Back', 'Indietro')}</button></div>
+    <input type="file" id="aFile" accept=".json,application/json" hidden>`, { onClose: () => { if (!state) welcome(); } });
+  $('aChoose').onclick = () => $('aFile').click();
+  $('aBack').onclick = () => closeModal();
+  $('aFile').onchange = async (e) => {
+    const f = e.target.files[0];
+    if (!f) return;
+    try {
+      const obj = JSON.parse(await f.text());
+      const pk = obj.format === 'openbastion-save/1' ? fromSave(obj).packages : readRulesFile(obj).packages;
+      const { missing: still } = bindRules(saved.state, pk);
+      if (still.length) { toast(L('That is not the package this bastion needs (another id or version).', 'Non è il pacchetto che serve a questo bastione (altro id o versione).'), 'bad', 7000); return; }
+      // Keep it in the library too, so next time it is found.
+      for (const p of pk) await rememberPackage(p, 'import').catch(() => {});
+      closeModal();
+      await useSaved(saved, pk);
+    } catch (err) { toast(err.message, 'bad', 7000); }
+  };
+}
+
+/** Puts a package into the library (as an entry the editor can open, if it has a bastion system). */
+async function rememberPackage(p, why = 'import') {
+  if (!LIB) return null;
+  let model = null;
+  try { model = fromPackage(p.files); } catch { /* a package the editor does not edit */ }
+  const id = `pkg-${packageId(p)}-${packageHash(p)}`;
+  const existing = (await LIB.list()).find((e) => e.hash === packageHash(p));
+  if (existing) return existing.id;
+  await LIB.put({ id, name: model?.meta.name || packageId(p), model, packages: [{ dir: p.dir, files: p.files }], hash: packageHash(p), origin: 'import' }, why);
+  return id;
 }
 
 function openMenu() {
@@ -952,7 +1153,7 @@ function openMenu() {
   $('fSave').onchange = async (e) => {
     const f = e.target.files[0];
     if (!f) return;
-    try { const s = fromSave(JSON.parse(await f.text())); closeModal(); useSaved(s); toast(t('done')); } catch (err) { toast(err.message, 'bad', 6000); }
+    try { const s = fromSave(JSON.parse(await f.text())); closeModal(); if (await useSaved(s)) toast(t('done')); } catch (err) { toast(err.message, 'bad', 6000); }
   };
   $('mSettings').onclick = openSettings;
   $('mRules').onclick = openRules;
@@ -963,9 +1164,9 @@ function openMenu() {
   $('modalBody').querySelectorAll('[data-lang]').forEach((b) => { b.onclick = () => { setLang(b.dataset.lang); store.set('openbastion.lang', b.dataset.lang); thumbCache.clear(); openMenu(); render(); }; });
 }
 
-function download(name, text) {
+function download(name, text, type = 'application/json') {
   const a = document.createElement('a');
-  a.href = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
+  a.href = URL.createObjectURL(new Blob([text], { type }));
   a.download = name;
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 2000);
@@ -980,11 +1181,14 @@ function openSettings() {
     <fieldset class="presets"><legend>${esc(t('preset'))}</legend>${c.cat.presets.map((p) => `<label class="preset"><input type="radio" name="sPreset" value="${p.id}" ${state.settings.preset === p.id ? 'checked' : ''} ${dm ? '' : 'disabled'}><span><b>${esc(tr(p))}</b><small>${esc(tr(p, 'text'))}</small></span></label>`).join('')}</fieldset>
     <fieldset class="toggles"><legend>${getLang() === 'it' ? 'Interruttori' : 'Switches'}</legend>${c.cat.toggles.map((x) => `<label class="toggle"><input type="checkbox" data-toggle="${x.id}" ${tog[x.id] ? 'checked' : ''} ${dm ? '' : 'disabled'}><span><b>${esc(tr(x))}</b><small>${esc(tr(x, 'text'))}</small></span></label>`).join('')}</fieldset>
     <label>${getLang() === 'it' ? 'Giorni per turno' : 'Days in a turn'} <input type="number" id="sTurn" min="1" max="90" value="${turnDays(state, c)}" ${dm ? '' : 'disabled'}></label>
-    <fieldset><legend>${getLang() === 'it' ? 'Dintorni (senza un mondo collegato)' : 'Surroundings (with no world attached)'}</legend>
+    <div class="advance"><button id="sTurn7" ${dm ? '' : 'disabled'}>${L('7 days', '7 giorni')}</button><button id="sTurnRules" ${dm ? '' : 'disabled'}>${L(`The rules’ own (${c.engine.turn_days || 10})`, `Quello delle regole (${c.engine.turn_days || 10})`)}</button></div>
+    ${Object.keys(c.engine.surroundings || {}).length ? `<fieldset><legend>${getLang() === 'it' ? 'Dintorni (senza un mondo collegato)' : 'Surroundings (with no world attached)'}</legend>
       ${Object.entries(c.engine.surroundings || {}).map(([k, v]) => `<label class="num">${esc(k.replace(/_/g, ' '))} <input type="number" step="0.5" min="0" data-param="${k}" value="${v}" ${dm ? '' : 'disabled'}></label>`).join('')}
-    </fieldset>
+    </fieldset>` : ''}
     <div class="row"><button class="primary" id="sApply" ${dm ? '' : 'disabled'}>${esc(t('ok'))}</button><button id="sCancel">${esc(t('cancel'))}</button></div>`);
   $('sCancel').onclick = closeModal;
+  $('sTurn7').onclick = () => { $('sTurn').value = 7; };
+  $('sTurnRules').onclick = () => { $('sTurn').value = c.engine.turn_days || 10; };
   $('sApply').onclick = async () => {
     const preset = $('modalBody').querySelector('input[name=sPreset]:checked')?.value;
     if (preset !== state.settings.preset) await act({ op: 'settings', preset });
@@ -999,10 +1203,26 @@ function openSettings() {
   };
 }
 
-function openRules() {
+async function openRules() {
   const c = ctx();
+  const lib = LIB ? await LIB.list().catch(() => []) : [];
+  const gone = LIB ? await LIB.deleted().catch(() => []) : [];
+  const room = CUSTOM.find((p) => p.room);
+  const dm = isDM() && !(party && !party.isDM);
   modal(`<h2>${esc(t('rules'))}</h2>
     <p>${esc(t('rulesNote'))}</p>
+    <section class="own-rules">
+      <h3>${L('Your own rules: bring your own book', 'Le vostre regole: portate il vostro manuale')}</h3>
+      <p class="small">${L('Own a book with bastion rules? Type them in for your group with the rules editor, and play with them here. The game supports the shape of such rules (categories, level gates, sizes, orders and their outcomes, hirelings, event tables, attacks); the content is yours to enter.', 'Avete un manuale con regole per il bastione? Inseritele per il vostro gruppo con l’editor delle regole, e giocateci qui. Il gioco supporta la forma di queste regole (categorie, livelli richiesti, dimensioni, ordini ed esiti, salariati, tabelle degli eventi, attacchi); il contenuto lo inserite voi.')}</p>
+      <p class="own-note">🔒 ${esc(NOTICE[getLang()] || NOTICE.en)}</p>
+      ${room ? `<p><b>${L('This room’s rules', 'Le regole di questa stanza')}:</b> ${esc(c.packages.find((p) => p.room)?.name || '')} <small>${L('(from the Dungeon Master: read only)', '(dal Master: sola lettura)')}</small> <button id="rRoomView">${L('Read them', 'Leggile')}</button></p>` : ''}
+      ${lib.length ? `<ul class="lib">${lib.map((e) => `<li><b>${esc(e.name)}</b> <small>${esc(new Date(e.updated).toLocaleString(getLang() === 'it' ? 'it-IT' : 'en-GB'))}${state.rules.packages.some((p) => p.hash === e.hash) ? L(' · in use', ' · in uso') : ''}</small>
+        <span><button data-edit="${esc(e.id)}">${L('Edit', 'Modifica')}</button>${dm ? `<button data-use="${esc(e.id)}">${L('Use…', 'Usa…')}</button>` : ''}<button data-del="${esc(e.id)}" class="danger" aria-label="${L('Delete', 'Elimina')}">✕</button></span></li>`).join('')}</ul>` : `<p class="small">${L('No rules of your own yet.', 'Ancora nessuna regola vostra.')}</p>`}
+      <div class="row"><button class="primary" id="rNew">${L('Create new (blank)', 'Crea nuove (vuote)')}</button><button id="rExample">${L('Start from the invented example', 'Parti dall’esempio inventato')}</button><button id="rImportOwn">${L('Import a package file', 'Importa un file del pacchetto')}</button></div>
+      ${gone.length ? `<details><summary class="small">${L('Deleted (kept as backups)', 'Eliminate (tenute come copie)')}</summary><ul>${gone.map((g) => `<li>${esc(g.name)} <button data-undel="${g.key}">${L('Restore', 'Ripristina')}</button></li>`).join('')}</ul></details>` : ''}
+      ${LIB ? '' : `<p class="warn">${L('This browser keeps no IndexedDB: export your rules to a file to keep them.', 'Questo browser non ha IndexedDB: esportate le regole in un file per conservarle.')}</p>`}
+      <input type="file" id="fOwn" accept=".json,application/json" hidden>
+    </section>
     <ul>${c.packages.map((p) => `<li><b>${esc(tr(p))}</b> ${esc(p.version)} · ${esc(p.license)} · ${p.original ? (getLang() === 'it' ? 'originale' : 'original') : p.kind === 'setting' ? 'SRD 5.2.1' : ''} ${p.origin === 'imported' ? `<i>(${getLang() === 'it' ? 'importato' : 'imported'})</i>` : ''}</li>`).join('')}</ul>
     <p class="small">${getLang() === 'it' ? 'Le regole sono pacchetti GlassBox: regole .gbx, eventi .bst, cataloghi e parametri TOML. Il formato è descritto in RULES-FORMAT.md.' : 'Rules are GlassBox packages: .gbx rules, .bst events, TOML catalogues and parameters. RULES-FORMAT.md describes the format.'}</p>
     <h3>${esc(t('importRules'))}</h3>
@@ -1010,6 +1230,24 @@ function openRules() {
     <div class="row"><button id="rFolder">${getLang() === 'it' ? 'Scegli una cartella' : 'Choose a folder'}</button><button id="rFiles">${getLang() === 'it' ? 'Scegli i file' : 'Choose files'}</button>${CUSTOM.length ? `<button id="rReset">${esc(t('resetRules'))}</button>` : ''}</div>
     <input type="file" id="fRulesDir" webkitdirectory multiple hidden><input type="file" id="fRules" multiple accept=".toml,.gbx,.bst,.json,.txt" hidden>
     <div id="rOut"></div>`, { wide: true });
+  const body = $('modalBody');
+  $('rNew').onclick = () => editRules(null, blankModel());
+  $('rExample').onclick = async () => {
+    try {
+      const files = {};
+      for (const f of ['package.toml', 'params.toml', 'book.toml', 'book.gbx']) files[f] = await readText(`rules/templates/example/${f}`);
+      const m = fromPackage(files);
+      m.meta.id = 'my-example-keep';
+      editRules(null, m);
+    } catch (e) { toast(e.message, 'bad'); }
+  };
+  $('rImportOwn').onclick = () => $('fOwn').click();
+  $('fOwn').onchange = async (e) => { const f = e.target.files[0]; if (f) { await importOwnFile(f); openRules(); } };
+  if ($('rRoomView')) $('rRoomView').onclick = () => { const p = CUSTOM.find((x) => x.room); try { editRules(null, fromPackage(p.files), { readOnly: true }); } catch (err) { toast(err.message, 'bad'); } };
+  body.querySelectorAll('[data-edit]').forEach((b) => { b.onclick = async () => { const e = await LIB.get(b.dataset.edit); if (!e.model) { toast(L('This package was not written with the editor: edit its files by hand.', 'Questo pacchetto non è stato scritto con l’editor: modificatene i file a mano.'), 'bad', 6000); return; } editRules(e.id, e.model); }; });
+  body.querySelectorAll('[data-use]').forEach((b) => { b.onclick = async () => { const e = await LIB.get(b.dataset.use); chooseUse(e.packages, e.name); }; });
+  body.querySelectorAll('[data-del]').forEach((b) => { b.onclick = async () => { if (!confirm(L('Delete these rules from this browser? A backup is kept.', 'Eliminare queste regole da questo browser? Ne resta una copia.'))) return; await LIB.remove(b.dataset.del); openRules(); }; });
+  body.querySelectorAll('[data-undel]').forEach((b) => { b.onclick = async () => { await LIB.restore(Number(b.dataset.undel)); openRules(); }; });
   $('rFolder').onclick = () => $('fRulesDir').click();
   $('rFiles').onclick = () => $('fRules').click();
   if ($('rReset')) $('rReset').onclick = () => applyRules([]);
@@ -1044,24 +1282,99 @@ async function importRules(files) {
 }
 
 function applyRules(list) {
-  const out = $('rOut');
+  const out = $('rOut') || { set innerHTML(h) { /* no dialog open */ } };
   let set;
+  let c;
   try {
     set = makeSet(list);
-    compileRules(set, state.settings);
+    c = compileRules(set, state.settings);
+    // The bastion's facilities and defenders must exist in the new rules.
+    const missing = [...new Set([...Object.values(state.facilities).map((f) => f.type).filter((x) => !c.cat.facilities[x]), ...Object.values(state.defenders).map((d) => d.kind).filter((x) => !c.cat.defenders[x])])];
+    if (missing.length) throw new RulesError([L(`This bastion has ${missing.join(', ')}, which these rules do not: found a new bastion with them instead.`, `Questo bastione ha ${missing.join(', ')}, che queste regole non hanno: fondate invece un nuovo bastione.`)]);
   } catch (e) {
     const errs = e instanceof RulesError ? e.errors : [e.message];
     out.innerHTML = `<div class="errors"><b>${esc(t('rulesErrors'))}</b><ul>${errs.map((x) => `<li><code>${esc(x)}</code></li>`).join('')}</ul></div>`;
-    return;
+    if (!$('rOut')) toast(errs[0], 'bad', 7000);
+    return false;
   }
-  CUSTOM = list;
+  CUSTOM = list.map((p) => ({ dir: p.dir, files: p.files }));
   SET = set;
   ctxCache.clear();
-  state.rules = { hash: SET.hash, packages: SET.packages.map((p) => ({ id: p.id, version: p.man.version, origin: p.origin })) };
+  if (!c.cat.presets.some((p) => p.id === state.settings.preset) && c.cat.presets[0]) state.settings.preset = c.cat.presets[0].id;
+  state.rules = rulesRecord(compileRules(SET, state.settings));
   changed({});
+  // In an online room the players get the new rules with a fresh copy of the bastion.
+  if (party?.isDM) { party.extra = rulesExtra(); party.sendSnap('snap'); }
   const name = SET.packages.map((p) => p.man.name).join(' + ');
   out.innerHTML = `<p class="ok">${esc(t('rulesOk', { name }))}</p>`;
   if (list.length) tally('rules');
+  return true;
+}
+
+/** The DM picked a package: a new bastion with it, or this one (if its facilities fit). */
+function chooseUse(packages, name) {
+  modal(`<h2>${esc(name)}</h2><p class="own-note">🔒 ${esc(NOTICE[getLang()] || NOTICE.en)}</p>
+    <div class="saves"><button class="primary" id="uNew">${L('Found a new bastion with these rules', 'Fonda un nuovo bastione con queste regole')}</button><button id="uHere">${L('Use them for this bastion', 'Usale per questo bastione')}</button></div><div id="rOut"></div>
+    <div class="row"><button id="uBack">${L('Back', 'Indietro')}</button></div>`);
+  $('uNew').onclick = () => { closeModal(); welcomeWith(packages, name); };
+  $('uHere').onclick = () => { if (applyRules(packages)) { closeModal(); toast(t('rulesOk', { name })); } };
+  $('uBack').onclick = () => openRules();
+}
+
+/** The welcome dialog, with these rules already chosen. */
+async function welcomeWith(packages, name) {
+  if (LIB) await rememberPackage(packages[0], 'import').catch(() => {});
+  await welcome();
+  const sel = $('wRules');
+  if (!sel) return;
+  const lib = await LIB?.list() || [];
+  const hit = lib.find((e) => e.hash === packageHash(packages[0]));
+  if (hit) { sel.value = hit.id; $('wPresets').hidden = true; }
+}
+
+/** Opens the rules editor (on a library entry, or a new model). */
+function editRules(libId, model, { readOnly = false } = {}) {
+  closeModal();
+  openEditor({
+    library: readOnly ? null : LIB,
+    shipped: SHIPPED,
+    schema: SCHEMA,
+    state: () => state,
+    isDM: () => isDM() && !(party && !party.isDM),
+    toast,
+    download,
+    onLang: (l) => { store.set('openbastion.lang', l); thumbCache.clear(); render(); },
+    afterTrial: () => { if (state) views.sync(state, ctx(), { animate: false }); },
+    useRules: (packages, { newBastion: fresh, name }) => {
+      if (fresh) { welcomeWith(packages, name); return true; }
+      return applyRules(packages);
+    },
+    importInto: async (file, ed) => {
+      const id = await importOwnFile(file);
+      if (!id) return;
+      const e = await LIB.get(id);
+      if (e?.model) { ed.libId = e.id; ed.model = e.model; ed.check(); ed.render(); }
+    },
+    onClose: () => { render(); },
+  }, { id: libId, model, readOnly });
+}
+
+/** Reads a package file into the library; returns the entry's id. */
+async function importOwnFile(file) {
+  try {
+    const { packages, model } = readRulesFile(JSON.parse(await file.text()));
+    makeSet(packages);
+    const pkg = packages[0];
+    if (!LIB) { toast(L('No IndexedDB here: the package can be used, not kept.', 'Niente IndexedDB qui: il pacchetto si può usare, non conservare.'), 'bad'); return null; }
+    const id = `lib-${Date.now().toString(36)}`;
+    const name = model?.meta.name || packageId(pkg);
+    await LIB.put({ id, name, model, packages: [{ dir: pkg.dir, files: pkg.files }], hash: packageHash(pkg), origin: 'import' }, 'import');
+    toast(L(`Imported: ${name}`, `Importato: ${name}`));
+    return id;
+  } catch (e) {
+    toast(e.errors ? e.errors.slice(0, 3).join(' · ') : e.message, 'bad', 8000);
+    return null;
+  }
 }
 
 function openLocation() {
@@ -1090,6 +1403,9 @@ function openHelp() {
     <p>${it ? 'Ogni struttura è un’unità GlassBox: ogni giorno prende risorse e ne dà. Lavora solo se ha salariati e un ordine; alcune hanno bisogno della terra giusta intorno (campi per una fattoria, bosco per una segheria): la scheda della struttura dice se c’è. Per ampliarla costruisci di più: un’altra casella o stanza accanto.' : 'Each facility is a GlassBox unit: every day it takes resources in and gives some out. It works only with hirelings and an order; some need the right land round them (fields for a farm, woods for a lumber camp): its card says whether it is there. To enlarge it, build more: another tile or room next to it.'}</p>
     <h3>${it ? 'Tempo, eventi e attacchi' : 'Time, events and attacks'}</h3>
     <p>${it ? 'Il Master fa passare i giorni (scheda Tempo). Ogni turno (10 giorni, modificabile) arriva forse un evento: visitatori, occasioni, guai, incursioni, presagi. Un attacco è una somma trasparente: minaccia dei predoni contro la difesa, con un d6 di sorte; tutto finisce nel registro.' : 'The Dungeon Master lets days pass (Time tab). Every turn (10 days, or as set) an event may come: visitors, opportunities, trouble, raids, omens. An attack is a plain sum: the raiders\' threat against the defence, with a d6 of fortune; all of it goes in the log.'}</p>
+    <h3 id="helpBook">${it ? 'Porta il tuo manuale: le regole del vostro gruppo' : 'Bring your own book: your group’s own rules'}</h3>
+    <p>${it ? 'Se il vostro gruppo possiede un manuale con regole per il bastione, potete giocare con quelle: menu › Regole › Le vostre regole › Crea nuove. L’editor ha un passo per ogni parte: manuale e impostazioni (anche la durata del turno: 7 giorni o i 10 di OpenBastion), categorie, dimensioni, la tabella dei livelli, i tipi di ordine, i beni, le strutture (una scheda ciascuna: categoria, livello, dimensione, salariati, ordini con i loro esiti, note e pagina), le tabelle degli eventi e la regola degli attacchi. Il “?” di ogni passo spiega i campi. I problemi compaiono mentre scrivete; “Prova” gioca qualche turno su un bastione di prova.' : 'If your group owns a book with bastion rules, you can play with those: menu › Rules › Your own rules › Create new. The editor has a step for each part: book and settings (the turn length too: 7 days, or OpenBastion’s 10), categories, sizes, the level table, order kinds, goods, facilities (one form each: category, level, size, hirelings, orders with their outcomes, notes and page), event tables and the attack rule. Each step’s “?” explains its fields. Problems show as you type; “Try it” plays a few turns on a test bastion.'}</p>
+    <p>${it ? 'Privacy: ciò che inserite è del vostro gruppo, dal vostro manuale, per uso privato. Resta in questo browser (con copie di sicurezza automatiche); il file del pacchetto si condivide solo nel gruppo, e non va pubblicato. In una stanza online le regole del Master vanno ai giocatori di quella stanza, in sola lettura. Un salvataggio ricorda le sue regole: se mancano, il gioco le chiede invece di usarne altre.' : 'Privacy: what you type is your group’s own, from your own book, for private use. It stays in this browser (with automatic backups); the package file is shared only within the group, and must not be published. In an online room the DM’s rules go to that room’s players, read only. A save remembers its rules: if they are missing, the game asks for them instead of using others.'}</p>
     <h3>${it ? 'Comandi' : 'Controls'}</h3>
     <p>${it ? 'Trascina per spostare la vista, tasto destro o due dita per ruotarla, rotella o pizzico per lo zoom. Tocca una casella o stanza per aprirla. R ruota il pezzo, V cambia vista, C centra, Esc chiude.' : 'Drag to move the view, right drag or two fingers to turn it, wheel or pinch to zoom. Tap a tile or room to open it. R turns the piece, V switches views, C centres, Esc closes.'}</p>
     <div class="install-slot" data-note="${it ? 'Si gioca anche offline' : 'Plays offline too'}"></div>
@@ -1141,9 +1457,19 @@ async function startParty(role, code, character) {
   party = new Party({
     rt, role, character, name: rt.name,
     getState: () => state,
-    load: (s) => { forget(); state = s; lastTurns = state.log.length; views.sync(state, ctx(), { animate: false }); views.frame(state, ctx()); },
+    load: (s, x) => {
+      // The DM's rules come with the bastion: a group's own package is the room's, read-only here.
+      try {
+        const rules = x?.rules?.packages || [];
+        const set = makeSet(rules.map((p) => ({ ...p, room: true })));
+        CUSTOM = rules.map((p) => ({ dir: p.dir, files: p.files, room: true }));
+        SET = set;
+        ctxCache.clear();
+      } catch (e) { toast(e.errors ? e.errors[0] : e.message, 'bad', 8000); return; }
+      forget(); state = s; lastTurns = state.log.length; views.sync(state, ctx(), { animate: false }); views.frame(state, ctx());
+    },
     ctxFor,
-    extra: null,
+    extra: role === 'dm' ? rulesExtra() : null,
     approve: () => !!ctx().toggles.approve,
     onChange: (x) => { save(); views.sync(state, ctx()); if (x.snap) { lastTurns = state.log.length; } refreshSpots(); render(); },
     onNotice: (n) => {
@@ -1229,6 +1555,7 @@ async function boot() {
   SCHEMA = await (await fetch('rules/schema/package.schema.json')).json();
   SHIPPED = await readShipped(readText, 'rules');
   SET = makeSet([]);
+  LIB = await Library.open().catch(() => null);
   await views.load((k) => { $('loadbar').style.width = `${Math.round(k * 100)}%`; window.WavedashHook?.progress(k); });
   views.above.onFrame = () => updateLabels();
   views.below.onFrame = () => updateLabels();
@@ -1244,18 +1571,20 @@ async function boot() {
   const last = store.get('openbastion.last');
   const saved = last && loadStored(store.raw, last);
   const join = params.get('join');
-  if (saved) useSaved(saved);
-  else newBastion({ name: t('defaultName'), keep: false });
+  const opened = saved ? await useSaved(saved) : false;
+  if (!saved) newBastion({ name: t('defaultName'), keep: false });
   if (join) {
     ui.tab = 'party';
     render();
     joinRoom(join, null);
   }
   if (!saved && !join) welcome();
+  void opened;
   window.__openbastion = {
     get state() { return state; }, get ctx() { return ctx(); }, get ui() { return ui; }, get party() { return party; },
     screenOf: (key) => views.screenOf(key, state), dock: () => $('dock').getBoundingClientRect(),
     act, switchView, setMode, placeAt, tapAt, openFacility, printSheet, views, fingerprint: () => fingerprint(state), render, newBastion, welcome, openMenu, openSettings, openRules, applyRules, importRules, startParty, joinRoom, openRoom, aboveSpots, belowSpots, selectPlace: (key) => { ui.card = key; render(); },
+    get library() { return LIB; }, get custom() { return CUSTOM; }, editRules, useSaved, sheet: () => sheetHTML(state, ctx()),
   };
 }
 

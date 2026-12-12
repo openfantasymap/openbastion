@@ -27,6 +27,34 @@ of a GlassBox package, checked against a JSON Schema, GlassBox's own parser and 
 with every problem reported by file and line. Rules a group imports are that group's own
 responsibility. The format, and how to write a facility, are in [RULES-FORMAT.md](RULES-FORMAT.md).
 
+## Bring your own book
+
+Does your group own a book with bastion rules, and want to play with those? Type them in, for
+your table: **menu › Rules › Your own rules › Create new**. The game supports the *shape* of
+such rules and ships none of anyone's content:
+
+* **What you can model:** facility categories (built with coin, or granted as characters rise);
+  a minimum level per facility and a per-level table of how many of a category a character may
+  have; named sizes with their space and the cost and days to build and to enlarge; order kinds
+  (your own verbs) and, for each facility's orders, their outcomes: goods made, costs, days, a
+  check with dice, defenders; hirelings per facility; the turn length (OpenBastion's 10 days, 7,
+  or any); event tables with dice, ranges, what each row does, and when they roll (every turn,
+  when an order kind was given to every facility, to any, or by hand); defenders and an attack
+  rule (dice where some faces take a defender, facilities that change the dice), or OpenBastion's
+  own sum; each character's own facilities.
+* **How to enter it:** the editor has a step for each part, a "?" on each, problems shown as you
+  type, duplicate and search to get through a few dozen facilities in an evening, and "Try it"
+  to play a few turns on a test bastion. Every feature has a switch, at the table too.
+* **Privacy:** what you type is your group's own, from your own book, for private use. It stays
+  in your browser (IndexedDB, with automatic backups). Do not publish it.
+* **Sharing with your group:** export the package file and send it to your group only; or open
+  an online room: the DM's rules go to that room's players, read only. A save remembers its rules
+  by id and hash and asks for them if they are missing, never playing on with others.
+
+The format is in [RULES-FORMAT.md](RULES-FORMAT.md) ("A bastion system from your own book");
+`rules/templates/blank/` is an empty package with every section, and `rules/templates/example/`
+an invented one ("Example Keep rules") that uses every feature.
+
 ## How it plays
 
 1. **Lay the land.** Choose a tile in the Build tab (forest, fields, village, meadow, hills, roads,
@@ -101,13 +129,15 @@ sh tools/vendor.sh                             # refresh the copied code and mod
 | Path | What |
 |---|---|
 | `rules/srd52-lite/`, `rules/openbastion/` | the two shipped GlassBox packages (setting and bastion) |
+| `rules/templates/blank/`, `rules/templates/example/` | a bastion system with nothing in it, and an invented one using every feature (`tools/templates.mjs` writes both) |
 | `rules/schema/package.schema.json` | the JSON Schema of manifests and catalogues |
 | `js/package.js` | loads, checks and compiles packages (with presets, switches and parameters) |
 | `js/script.js` | the bastion scripts (`.bst`): events, decisions, attacks, outcomes, rumours |
 | `js/engine.js` | the bastion: commands, days (GlassBox ticks), turns, events, attacks, fingerprints; pure and seeded |
 | `js/places.js` | the two maps (replayed with OpenDorf's and OpenDelve's rules) and the graph of places |
 | `js/party.js` | online play: the DM's authority over a realtime room, snapshots, proposals and commits; a mock room for tests |
-| `js/saves.js`, `js/sheet.js`, `js/text.js`, `js/i18n.js` | saves, the printable sheet, log sentences, English and Italian |
+| `js/saves.js`, `js/sheet.js`, `js/text.js`, `js/i18n.js` | saves (and the rules they need), the printable sheet, log sentences, English and Italian |
+| `js/book.js`, `js/editor.js`, `js/library.js` | bring your own book: the editor's model and the package it writes, the editor, the rules library in IndexedDB |
 | `js/views.js`, `js/main.js` | the two three.js views and the page |
 | `js/dorf/`, `js/delve/` | copied from OpenDorf and OpenDelve (`tools/vendor.sh`) |
 | `js/glassbox/` | GlassBox's JavaScript port, its TOML reader and parameters, as OpenStrata carries them |
@@ -121,7 +151,11 @@ switches, enlarging, digging; permissions; replaying a history; events and attac
 and the plain sum of an attack; questions and their defaults; saves and export; online play over a
 mock room (a DM and two players, forged commits ignored, a late joiner, approval, a room reopened
 from a save); the printable sheet in both languages; a bastion inside a host world; and GlassBox's
-conformance against the crate.
+conformance against the crate. For bastion systems (invented content only): the schema and the
+model, level gates and counts, sizes and enlarging, orders and outcomes, event conditions, the
+dice attack and the sum, the editor's package and its round trip, the templates, the IndexedDB
+library and its backups, saves bound to their rules by hash, a group's rules in an online room;
+and that the shipped rules and an old save go on exactly as before.
 
 ## Credits
 

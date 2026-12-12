@@ -55,19 +55,19 @@ export function sheetHTML(state, ctx, { images = {}, turns = 12 } = {}) {
         </tbody></table>`}
         ${sys && state.characters.length ? `<p><small>${esc(state.characters.map((c) => `${c.name}: ${L('level', 'livello')} ${levelOf(state, ctx, c.id)}`).join(' · '))}</small></p>` : ''}
         <h2>${L('Hirelings', 'Salariati')}</h2>
-        <p>${L('Skilled', 'Qualificati')} ${people.filter((s) => s.role === 'skilled').length} · ${L('untrained', 'non qualificati')} ${people.filter((s) => s.role === 'untrained').length} · ${L('without a post', 'senza posto')} ${people.filter((s) => !s.at).length} · ${L('pay', 'paga')} ${num(wages)} ${t('gp')}/${L('day', 'giorno')}</p>
+        ${sys ? `<p>${facs.filter((f) => f.status !== 'building').reduce((a, f) => a + (facDef(ctx, f).hirelings || 0), 0)} ${L('(those that come with the facilities)', '(quelli che arrivano con le strutture)')}</p>` : `<p>${L('Skilled', 'Qualificati')} ${people.filter((s) => s.role === 'skilled').length} · ${L('untrained', 'non qualificati')} ${people.filter((s) => s.role === 'untrained').length} · ${L('without a post', 'senza posto')} ${people.filter((s) => !s.at).length} · ${L('pay', 'paga')} ${num(wages)} ${t('gp')}/${L('day', 'giorno')}</p>`}
       </section>
       <section>
         <h2>${L('Stores', 'Scorte')}</h2>
         <table class="sh-table sh-stores"><tbody>
         ${rows(stores.map((r) => `<tr><td>${esc(resName(ctx, r.id))}</td><td class="n">${num(state.stores[r.id] || 0)}</td><td><small>${esc(r.id === 'Coin' ? t('gp') : r.unit || '')}</small></td></tr>`))}
         </tbody></table>
-        <p><small>${L('Goods kept', 'Merci conservabili')}: ${num(storageCap(state, ctx))} ${L('of each', 'per tipo')}</small></p>
-        <h2>${t('defenders')} (${Object.keys(state.defenders).length}/${housing(state, ctx)})</h2>
+        ${sys ? '' : `<p><small>${L('Goods kept', 'Merci conservabili')}: ${num(storageCap(state, ctx))} ${L('of each', 'per tipo')}</small></p>`}
+        <h2>${t('defenders')} (${Object.keys(state.defenders).length}${housing(state, ctx) === Infinity ? '' : `/${housing(state, ctx)}`})</h2>
         <table class="sh-table"><tbody>
         ${rows(Object.entries(byKind).map(([k, n]) => { const c = ctx.cat.creatures[ctx.cat.defenders[k].creature]; return `<tr><td>${n} × ${esc(defenderName(ctx, k))}</td><td><small>CR ${esc(c?.cr)}, ${c?.xp} XP</small></td></tr>`; })) || `<tr><td>—</td></tr>`}
         </tbody></table>
-        <p class="sh-def">${t('defenceSum', { n: num(def.total) })} ${L('above ground', 'in superficie')}, ${num(deep.total)} ${L('below', 'sottoterra')}:<br><small>${esc(def.parts.map((p) => `${p.what === 'defenders' ? defenderName(ctx, p.kind) : p.what === 'facility' ? facName(ctx, p.type) : L('villagers', 'abitanti')} ${num(p.n)}`).join(' + ') || '0')}${def.factors.length ? ` (${def.factors.map((f) => `${f.what} ×${num(f.k, 2)}`).join(', ')})` : ''}</small></p>
+        ${sys ? bookAttackLine(ctx) : `<p class="sh-def">${t('defenceSum', { n: num(def.total) })} ${L('above ground', 'in superficie')}, ${num(deep.total)} ${L('below', 'sottoterra')}:<br><small>${esc(def.parts.map((p) => `${p.what === 'defenders' ? defenderName(ctx, p.kind) : p.what === 'facility' ? facName(ctx, p.type) : L('villagers', 'abitanti')} ${num(p.n)}`).join(' + ') || '0')}${def.factors.length ? ` (${def.factors.map((f) => `${f.what} ×${num(f.k, 2)}`).join(', ')})` : ''}</small></p>`}
         ${state.pending.length || state.foretold ? `<h2>${L('Waiting', 'In sospeso')}</h2><ul>${state.pending.map((p) => `<li>${esc(L('A choice', 'Una scelta'))}: ${esc(p.options.map((id) => tr(ctx.script.decisions.find((d) => d.id === id), 'label')).join(' / '))}</li>`).join('')}${state.foretold ? `<li>${esc(t('foretold', { what: tr(state.foretold, 'label') }))}</li>` : ''}</ul>` : ''}
       </section>
     </div>
@@ -105,4 +105,14 @@ function bookTable(state, ctx, facs, status) {
       <td>${d.hirelings || 0}</td><td>${esc(status(f))}</td></tr>`;
   }).join('')}
   </tbody></table>`;
+}
+
+/** A bastion system's attack rule, in a line. */
+function bookAttackLine(ctx) {
+  const L = (en, it) => (getLang() === 'it' ? it : en);
+  const A = ctx.sys.attack;
+  if (!A || A.method === 'none') return `<p class="sh-def">${L('No attacks in these rules.', 'Nessun attacco in queste regole.')}</p>`;
+  if (A.method === 'sum') return `<p class="sh-def">${L('Attacks: OpenBastion’s sum (raiders’ threat against the defence).', 'Attacchi: la somma di OpenBastion (minaccia dei predoni contro la difesa).')}</p>`;
+  const mods = A.modifiers.map((m) => `${tr(ctx.cat.facilities[m.facility])} ${m.dice > 0 ? '+' : ''}${m.dice}`).join(', ');
+  return `<p class="sh-def">${esc(tr(A) || L('An attack', 'Un attacco'))}: ${esc(A.count.text || A.count.value)} d${A.sides}${mods ? ` (${esc(mods)})` : ''}; ${L('each', 'ogni')} ${A.lose_on.join(L(' or ', ' o '))} ${L('takes a defender', 'toglie un difensore')}${A.undefended_damage ? `; ${L('with none', 'senza difensori')}: ${A.undefended_damage} ${L('damaged', 'danneggiate')}` : ''}.</p>`;
 }

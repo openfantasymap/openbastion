@@ -18,6 +18,15 @@ BUILDINGS.site = { name: 'Building site', pts: 0, tiles: 0, model: 'building_sca
 BUILDINGS.ruin = { name: 'Damaged', pts: 0, tiles: 0, model: 'building_destroyed' };
 const EXTRA_MODELS = ['building_tower_catapult_blue', 'building_destroyed'];
 
+// A facility with no model of its own (a group's own rules name none): one of these, by its id.
+const FALLBACK = ['tavern', 'blacksmith', 'academy', 'society', 'church', 'watchtower', 'market', 'well', 'windmill', 'barracks', 'lumbermill', 'castle'];
+function fallbackModel(id) {
+  let h = 0;
+  for (let i = 0; i < id.length; i++) h = (h * 31 + id.charCodeAt(i)) >>> 0;
+  const ok = FALLBACK.filter((m) => BUILDINGS[m]);
+  return ok.length ? ok[h % ok.length] : 'site';
+}
+
 /** OpenDorf's state as the bastion shows it: its facilities' buildings and nothing else. */
 export function aboveDisplay(state, ctx) {
   const ds = structuredClone(aboveState(state.above));
@@ -28,7 +37,7 @@ export function aboveDisplay(state, ctx) {
     const t = ds.tiles[`${q},${r}`];
     if (!t) continue;
     const def = ctx.cat.facilities[f.type];
-    t.building = f.status === 'building' ? 'site' : f.status === 'damaged' || f.status === 'repairing' ? 'ruin' : (def?.model && BUILDINGS[def.model] ? def.model : 'site');
+    t.building = f.status === 'building' ? 'site' : f.status === 'damaged' || f.status === 'repairing' ? 'ruin' : (def?.model && BUILDINGS[def.model] ? def.model : def ? fallbackModel(def.id) : 'site');
   }
   return ds;
 }

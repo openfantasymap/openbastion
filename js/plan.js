@@ -106,7 +106,7 @@ export function belowPlan(state, ctx, { width = 400, height = 260 } = {}) {
     }
     if (p.kind === 'stairs') {
       for (let i = 1; i < 4; i++) out.push(`<line x1="${p.x + 0.2}" y1="${f2(p.y + i * 0.45)}" x2="${p.x + 0.8}" y2="${f2(p.y + i * 0.45)}" stroke="#000" stroke-width="0.06"/>`);
-      labels.push(`<text x="${f2(cx / cells.length)}" y="${f2(cy / cells.length + 1.3)}" font-size="0.5" text-anchor="middle" font-family="Georgia, serif">▲ keep</text>`);
+      labels.push(`<text x="${f2(cx / cells.length)}" y="${f2(cy / cells.length + 1.3)}" font-size="0.5" text-anchor="middle" font-family="Georgia, serif">▲ ${ctx.cat.facilities.keep ? 'keep' : 'up'}</text>`);
     }
     if (f && f.at[0] === `b:${p.id}`) {
       const name = tr(ctx.cat.facilities[f.type]) + (f.status === 'damaged' ? ' ✖' : f.status === 'building' ? ' …' : '');

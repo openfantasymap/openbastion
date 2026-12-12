@@ -13,6 +13,18 @@ own (menu › Rules › Import your own rules): for instance a bastion package w
 group owns. **The shipped rules are original**; a package a group imports is that group's own
 business and responsibility, and the game says so wherever the rules are named.
 
+Two more folders are templates for such packages, original and fictional:
+
+| Package | What it is |
+|---|---|
+| `rules/templates/blank/` | a **bastion system** with every section present and nothing in it |
+| `rules/templates/example/` | "Example Keep rules": invented content that uses every feature of a bastion system |
+
+A **bastion system** (below, [A bastion system from your own book](#a-bastion-system-from-your-own-book))
+is the shape of a book's bastion rules (categories, level gates, sizes, order kinds with
+outcomes, hirelings, turn length, event tables, an attack rule), with no content filled in. The
+rules editor in the game (menu › Rules › Your own rules) writes such packages.
+
 This page describes the format, how the game runs it, how to write a facility, how packages are
 layered, and how a world host attaches a bastion to a bigger GlassBox world.
 
@@ -213,6 +225,7 @@ text = "Smokes the catch for the larder."
   id = "smoke"
   name = "Smoke fish"
   kind = "craft"                        # craft, gather, trade, recruit, study, tend, host, patrol, train
+                                        # (a bastion system declares its own order kinds instead)
   staff = "untrained"                   # the hirelings this order puts to work
   text = "4 food a day become 2 days of rations for the road."
 ```
@@ -323,6 +336,221 @@ fortification's `defense` times its area (above-ground ones face the wilds, the 
 below-ground ones, the deep), plus the lands' `defense` (village militia), times `warned` if a
 watch was kept; then favours called in (8 each, while the bastion would lose, at most 3), then a
 die picks a `fortune` factor. The first outcome whose `ratio` holds for defence ÷ attack ends it.
+
+## A bastion system from your own book
+
+A group that owns a book with bastion rules may type those rules in, for its own table: the
+game supports the *shape* of such a system, and a package declares it in a catalogue with a
+`[system]` table. Everything in it is optional; nothing is filled in unless the package fills it
+in. The game ships no one's content: the blank template has every section empty, the example's
+content is invented. **What a group types in is its own, from its own book, for private use: it
+is shared only within the group, never published.** The editor marks every package it writes
+`private = true` and carries this notice (`notice`, `notice_it`); the game shows it in the rules
+dialog, the editor, the exported file and on the printed sheet ("Rules: your group's own
+(private)").
+
+### The manifest
+
+```toml
+id = "our-bastion-rules"
+kind = "bastion"
+namespace = "Book"
+license = "Private: your group's own rules, not for publication"
+private = true                     # a group's own package (never to be published)
+notice = "Your group's own rules: ..."
+notice_it = "Regole del vostro gruppo: ..."
+requires = ["srd52-lite"]          # coin, hirelings' units, SRD creatures for defenders and raiders
+replaces = ["openbastion"]         # the original rules are not loaded with it
+scripts = ["book.gbx"]
+catalogues = ["book.toml"]
+
+[[resource]]                       # the goods the book's orders and events make or cost
+id = "Book.widget"
+scope = "global"
+name = "Widget"
+
+[engine]
+turn_days = $turn_days             # the turn: 10 is OpenBastion's own; 7 is the editor's other choice
+event_chance = 0                   # (a system rolls its own tables, below)
+[engine.start]
+"Coin" = $start_coin
+```
+
+`replaces` drops the packages it names from the set (an imported package of the same id still
+replaces a shipped one, as before). The editor also writes the switches `gates`, `events`,
+`attacks`, `costs`, `buildtime`, `approve` and `party`, so the Dungeon Master can turn each
+feature on or off at the table (menu › Presets and switches).
+
+### The catalogue
+
+```toml
+[system]
+name = "Our bastion rules"
+space_unit = "squares"             # what a size's space is counted in
+start_level = 1                    # characters' level until the DM sets it (Party tab)
+source = "the book the group owns" # for the group: where the rules come from
+
+[[category]]                       # facilities that follow the same rules
+id = "gated"
+name = "Gated"
+counts = true                      # the level table limits how many a character may have
+acquire = "grant"                  # "build" (cost and days) or "grant" (free, at once)
+enlarge = false                    # may they grow to a bigger size?
+
+[[size]]                           # in order, smallest first
+id = "small"
+name = "Small"
+space = 2
+build = { Coin = 40, days = 3 }    # to build a facility of this size
+enlarge = { Coin = 0, days = 0 }   # to grow one into this size from the one before
+
+[[level]]                          # per character level: how many of each counting category
+level = 4
+counts = { gated = 1 }
+
+[[order_kind]]                     # the verbs; facilities' orders name one
+id = "craft"
+name = "Craft"
+
+[[facility]]
+id = "test-facility-a"
+name = "Test Facility A"
+category = "plain"
+level = 0                          # the minimum character level
+size = "small"                     # its size when built (its build cost too, unless it has `build`)
+hirelings = 2                      # who comes to work there with it
+notes = "for the group"
+source = "p. 0"                    # where it is in the group's book
+where = "either"                   # (defaults: either level, any tile or room: seat = ["any"])
+seat = ["any"]
+  [[facility.order]]
+  id = "craft"
+  name = "Craft"
+  kind = "craft"
+  days = 7                         # the work takes (default: one turn)
+  repeat = false                   # starts again when done (while it can be paid)
+    [[facility.order.outcome]]     # what the player picks when giving the order
+    id = "widgets"
+    name = "Widgets"
+    give = { "Book.widget" = 3 }   # amounts may be dice: "1d4", "2d6*10"
+    cost = { Coin = 10 }           # paid when the order is given
+    days = 2                       # (overrides the order's)
+    roll = "1d20"                  # a check, rolled when the work is done...
+    dc = 11                        # ...against this; a miss gives `fail` instead of `give`
+    fail = { "Book.widget" = 1 }
+    defenders = { sentry = "1" }   # defenders that join
+
+[[defender]]
+id = "sentry"
+creature = "srd.guard"             # an SRD creature of the setting package
+hire = 5
+recruit = false                    # hired without a recruit
+
+[[event_table]]
+id = "test-happenings"
+name = "Test happenings"
+dice = "1d10"
+when = "turn"                      # turn, order_all, order_any or manual
+every = 1                          # (turn) every n turns
+order_kind = "tidy"                # (order_all, order_any) the order kind
+chance = 1                         # chance it is rolled when its condition holds
+  [[event_table.row]]              # rows must not overlap
+  min = 6
+  max = 8
+  label = "Found coins"
+  give = { Coin = "2d6" }
+  take = { "Book.widget" = 1 }
+  damage = 1                       # facilities damaged
+  attack = true                    # the attack rule runs...
+  attack_dice = "3"                # ...with these dice
+  defenders_lose = "1"
+  note = "a line for the log"
+
+[attack_rule]
+method = "dice"                    # "none", "sum" (OpenBastion's own) or "dice"
+name = "Test raid"
+dice = "4"                         # how many dice an attack rolls (a number or dice)
+sides = 6
+lose_on = [1, 2]                   # each die showing one of these takes a defender
+undefended_damage = 1              # with no defenders: facilities damaged instead
+  [[attack_rule.modifier]]
+  facility = "test-facility-c"
+  dice = -1                        # dice added (or taken) while it stands
+  each = true                      # for each one standing
+```
+
+With `method = "sum"`, the editor writes `attacks.bst` with an `attack book-raid` block (its
+`[[attack_rule.foe]]` raiders: `creature`, `count`) and OpenBastion's own four outcomes; an
+attack is then the plain sum described above. The shipped rules keep the sum.
+
+Every name is checked when the package loads, and every problem named: a facility's category,
+size and order kinds, the level table's categories, the resources an outcome or a row gives or
+costs, the defenders an outcome brings, the facilities an attack modifier names, overlapping rows,
+dice that are not dice, faces a die never shows.
+
+### How the game runs it
+
+* **Building.** A facility stands on any tile laid or any room dug (`seat = ["any"]`). Its cost
+  and days are its own `build`, else its size's; a `grant` category costs nothing and is ready at
+  once. A facility built by a player belongs to their character; the DM may build one for a
+  character (the card's "Build for") or for the bastion.
+* **Level gates** (switch `gates`). A character's facility needs the character's level (Party
+  tab; the system's `start_level` until set) to be at least the facility's `level`, and, in a
+  category that `counts`, fewer facilities of that category than the level table gives: the row
+  of the highest level not above the character's. Facilities of the bastion itself (no owner)
+  are the DM's call.
+* **Sizes.** Enlarging (`enlarge` with no place) grows a facility into the next size, paying that
+  size's `enlarge` cost and taking its days; a category with `enlarge = false` does not grow.
+* **Orders.** Giving an order (`order` with `option`, an outcome's id) pays its cost; the work
+  takes its days (one turn when none is said) while the facility stands undamaged; then the
+  check is rolled, the goods or defenders come, and the facility is idle again, or (`repeat`)
+  starts again if it can pay. The log says what was made, and the roll.
+* **Hirelings** are the facility's `hirelings`: shown on its card and the sheet. (A package may
+  still give facilities `staff` to hire with recruits, as OpenBastion's own do.)
+* **Turns.** Every `turn_days` (or the DM's setting), the turn ends: each event table whose
+  condition holds is rolled (`turn`: every `every` turns; `order_all`: when every standing
+  facility that can take `order_kind` was given it this turn, and at least one could;
+  `order_any`: when any was; `manual`: only by the DM's `roll`), its row found and done.
+* **Attacks** (switch `attacks`) come from a row with `attack = true`, or from the DM (Time tab).
+  With `dice`: the dice, plus every standing facility's modifier, are rolled one by one; each face
+  in `lose_on` takes a defender at random; with no defenders, `undefended_damage` facilities are
+  damaged. Every die is in the log.
+
+New commands: `order` takes `option`; `enlarge` without `at` grows to the next size; `character`
+takes `level: { id, level }`; the DM's `roll { table }` rolls a table by hand and `raid { book:
+true, dice? }` runs the attack rule. All of it is seeded like the rest: the same commands give the
+same fingerprint, on every client of an online room.
+
+### Saves, rooms and the library
+
+* A bastion remembers its rules: the set's hash, and a group's own package by **id and hash**
+  (`state.rules.packages`). Opening a save looks for that very package in the save, then in the
+  browser's library; if it is not there, the game asks for its file and does not open the save
+  with any other rules.
+* The **library** keeps a group's packages in the browser's IndexedDB (`openbastion-rules`), with
+  a backup of the previous version every couple of minutes of editing and before every restore,
+  import or delete; a deleted package can be restored.
+* **Sharing within the group:** the editor exports a package file, `<id>.obrules.json`
+  (`{ format: "openbastion-rules/1", notice, hash, model, packages: [{ dir, files }] }`); the
+  rules dialog imports it. The `model` is the editor's; if the files were edited by hand since,
+  they win.
+* **Online:** when the DM opens a room, the DM's own package travels with the bastion's snaps to
+  the room's players only, who run exactly those rules (the same hash) and cannot edit them.
+
+### The editor
+
+Menu › Rules › Your own rules › Create new (or start from the invented example). One step per
+section, each with a "?" help: book and settings (the turn: OpenBastion's 10 days or 7, or any),
+categories, sizes, the level table, order kinds (an empty list, or a few plain verbs offered:
+craft, empower, harvest, maintain, recruit, research, trade), goods, facilities (one form each;
+a list with search, duplicate, reorder, and keys: Alt+N, Alt+D, Alt+↑/↓, /), event tables, and
+defenders and attacks. Problems show as you type (the editor's own checks, then the JSON Schema,
+GlassBox and the system's on the package it writes). "Try it" plays a few turns on a test
+bastion, or one turn on a copy of the current one. "Use & share" founds a bastion with the rules
+(or switches the current one, if its facilities fit), exports the package file and lists the
+backups. "Advanced" shows and downloads the files: `package.toml`, `params.toml`, `book.toml`,
+`book.gbx` (and `attacks.bst`). Hand-edited files can be imported again; files the editor does
+not write are kept as they are.
 
 ## Layers: a bastion package on a setting package
 

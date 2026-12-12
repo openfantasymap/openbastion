@@ -8,7 +8,7 @@ export const resName = (ctx, id) => (id === 'Coin' ? t('coin') : tr(ctx.cat.reso
 export const facName = (ctx, type) => tr(ctx.cat.facilities[type]) || type;
 export const sizeName = (ctx, id) => tr(ctx.sys?.sizes.find((z) => z.id === id)) || id;
 export const creatureName = (ctx, id) => tr(ctx.cat.creatures[id]) || id;
-export const defenderName = (ctx, kind) => creatureName(ctx, ctx.cat.defenders[kind]?.creature);
+export const defenderName = (ctx, kind) => tr(ctx.cat.defenders[kind]) || creatureName(ctx, ctx.cat.defenders[kind]?.creature);
 const amount = (ctx, res, n) => `${n > 0 ? '+' : ''}${num(n)} ${res === 'Coin' ? t('gp') : resName(ctx, res).toLowerCase()}`;
 const charName = (state, id) => (id === 'dm' ? t('dm') : state.characters.find((c) => c.id === id)?.name || id);
 

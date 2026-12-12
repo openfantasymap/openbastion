@@ -22,7 +22,7 @@ const EN = {
   phase4: '4. Staff and orders', phase4Text: 'Open a facility: hire hirelings (each needs a recruit) and give it an order.',
   phase5: '5. Let time pass', phase5Text: 'The Dungeon Master advances the days. Every turn the bastion works, pays its people, and something may happen.',
   phase6: 'Run your bastion', phase6Text: 'Keep it fed, paid and defended between adventures. Renown is the measure of how well it does.',
-  steps: { lay3: 'Lay 3 tiles next to the keep', build1: 'Build a facility above ground', dig2: 'Dig 2 pieces below ground', buildBelow: 'Build a facility below ground', hire: 'Hire someone and give an order', advance: 'Let a turn pass (Time tab)' },
+  steps: { lay1: 'Lay land (or dig a room) to build on', order1: 'Give a facility an order', lay3: 'Lay 3 tiles next to the keep', build1: 'Build a facility above ground', dig2: 'Dig 2 pieces below ground', buildBelow: 'Build a facility below ground', hire: 'Hire someone and give an order', advance: 'Let a turn pass (Time tab)' },
   // Welcome
   welcomeTitle: 'Welcome to OpenBastion',
   welcome1: 'Build a stronghold for your D&D party, and run it between adventures. Above ground you lay hex tiles and raise facilities; below ground you dig cellars, vaults and forges. They are one bastion: the keep’s tile holds the stairs down.',
@@ -76,7 +76,7 @@ const IT = {
   phase4: '4. Personale e ordini', phase4Text: 'Apri una struttura: assumi salariati (ognuno richiede una recluta) e dalle un ordine.',
   phase5: '5. Lascia passare il tempo', phase5Text: 'Il Master fa avanzare i giorni. A ogni turno il bastione lavora, paga la sua gente, e può succedere qualcosa.',
   phase6: 'Governa il bastione', phase6Text: 'Tienilo sfamato, pagato e difeso tra un’avventura e l’altra. La fama misura quanto va bene.',
-  steps: { lay3: 'Posa 3 caselle accanto al mastio', build1: 'Costruisci una struttura in superficie', dig2: 'Scava 2 pezzi sottoterra', buildBelow: 'Costruisci una struttura sottoterra', hire: 'Assumi qualcuno e dai un ordine', advance: 'Lascia passare un turno (scheda Tempo)' },
+  steps: { lay1: 'Posa una terra (o scava una stanza) su cui costruire', order1: 'Dai un ordine a una struttura', lay3: 'Posa 3 caselle accanto al mastio', build1: 'Costruisci una struttura in superficie', dig2: 'Scava 2 pezzi sottoterra', buildBelow: 'Costruisci una struttura sottoterra', hire: 'Assumi qualcuno e dai un ordine', advance: 'Lascia passare un turno (scheda Tempo)' },
   welcomeTitle: 'Benvenuti in OpenBastion',
   welcome1: 'Costruisci una roccaforte per il tuo gruppo di D&D e governala tra un’avventura e l’altra. In superficie posi caselle esagonali ed erigi strutture; sottoterra scavi cantine, caveau e fucine. Sono un solo bastione: dalla casella del mastio partono le scale.',
   welcome2: 'Quando il Master dice che passano dei giorni, il bastione lavora: i salariati raccolgono, fabbricano e commerciano, si pagano paghe e manutenzione, e arrivano visitatori, occasioni, guai e incursioni. Il tuo scopo: tenerlo sfamato, pagato e difeso, e farne crescere la fama.',
@@ -105,6 +105,9 @@ const IT = {
 };
 
 const DICTS = { en: EN, it: IT };
+
+/** Adds words (a module's own, such as the rules editor's) to both languages. */
+export function addStrings(en, it) { Object.assign(EN, en); Object.assign(IT, it); }
 let lang = 'en';
 export const LANGS = ['en', 'it'];
 export function setLang(l) { lang = DICTS[l] ? l : 'en'; }
