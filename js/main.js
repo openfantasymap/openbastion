@@ -65,7 +65,7 @@ const ctxFor = (s) => {
   return ctxCache.get(k);
 };
 
-const me = () => ui.me;
+const me = () => (ui.me === 'watch' ? DM : ui.me);
 const isDM = () => ui.me === DM;
 const partyOn = () => !!ctx().toggles.party || !!party;
 
@@ -208,7 +208,7 @@ function renderGuide() {
        <ol class="g-steps">${list.map((s) => `<li class="${s.done ? 'done' : s === next ? 'now' : ''}">${s.done ? '✓ ' : ''}${esc(t(`steps.${s.id}`))}</li>`).join('')}</ol>
        <button class="go" id="bGuideGo">${esc(t('steps.' + next.id))} →</button>`
     : `<div class="g-phase">${esc(t('phase6'))}</div><ul class="g-advice">${advice().map((a) => `<li>${esc(a)}</li>`).join('')}</ul>`;
-  g.innerHTML = `<div class="g-head"><span>${esc(t('guide'))}</span><button class="mini" id="bGuideHide" aria-label="${esc(t('guideHide'))}" title="${esc(t('guideHide'))}">–</button></div>${body}`;
+  g.innerHTML = `<div class="g-head"><span>${esc(t('guide'))}</span></div><button class="mini g-hide" id="bGuideHide" aria-label="${esc(t('guideHide'))}" title="${esc(t('guideHide'))}">–</button>${body}`;
   $('bGuideHide').onclick = () => { ui.guide = false; store.set('openbastion.guide', 'off'); render(); };
   if (next) $('bGuideGo').onclick = () => { next.go(); render(); };
 }
@@ -413,14 +413,15 @@ function panelParty() {
   const chars = state.characters;
   const who = `<label>${esc(t('playAs'))} <select id="sMe" ${party && !party.isDM ? 'disabled' : ''}><option value="dm">${esc(t('dm'))}</option>${chars.map((x) => `<option value="${x.id}" ${ui.me === x.id ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select></label>`;
   const online = room
-    ? `<div class="online"><b>${esc(t('online', { code: room.code }))}</b> · ${esc(party.isDM ? t('dm') : charName(state, ui.me))}
+    ? `<div class="online"><b>${esc(t('online', { code: room.code }))}</b> · ${esc(party.isDM ? t('dm') : party.character ? charName(state, party.character) : getLang() === 'it' ? 'osservi' : 'watching')}
+        ${!party.isDM && !party.character ? `<div class="advance"><button class="primary" id="bPick">${esc(t('playAs'))}…</button></div>` : ''}
         <div class="advance"><button id="bInvite">${esc(t('invite'))}</button><button id="bLeaveRoom">${esc(t('leave'))}</button>${party.isDM ? '' : `<button id="bOffer">${esc(t('offerCopy'))}</button>`}</div>
         ${party.isDM ? `<p class="small">${getLang() === 'it' ? 'Giocatori' : 'Players'}: ${esc([...party.seats.values()].map((s) => `${s.name} (${charName(state, s.character)})`).join(', ') || '—')}</p>` : ''}
         ${party.held.length ? `<h4>${esc(t('held'))}</h4>${party.held.map((h) => `<div class="held"><span>${esc(h.name)}: ${esc(h.cmd.op)} ${esc(h.cmd.type || h.cmd.order || h.cmd.kind || '')}</span><button data-held="${h.nonce}" data-yes="1">${esc(t('approve'))}</button><button data-held="${h.nonce}" data-yes="">${esc(t('refuse'))}</button></div>`).join('')}` : ''}
         ${party.offers.length ? `<h4>${getLang() === 'it' ? 'Copie offerte' : 'Copies offered'}</h4>${party.offers.map((o, i) => `<div class="held"><span>${getLang() === 'it' ? 'giorno' : 'day'} ${o.state.day}</span><button data-adopt="${i}">${esc(t('adopt'))}</button></div>`).join('')}` : ''}</div>`
     : `<div class="online"><p class="small">${getLang() === 'it' ? 'Online, ogni giocatore vede lo stesso bastione e dà ordini alle sue strutture; il Master fa passare il tempo e decide. La stanza dura un giorno: il bastione vive nei salvataggi, e il Master può riaprire una stanza dal suo.' : 'Online, every player sees the same bastion and orders their own facilities; the DM lets time pass and has the last word. A room lasts a day: the bastion lives in the saves, and the DM can open a room again from theirs.'}</p>
         <div class="advance"><button class="primary" id="bOpenRoom">${esc(t('openRoom'))}</button></div>
-        <div class="advance"><input id="iCode" placeholder="${esc(t('roomCode'))}" maxlength="8" autocapitalize="characters"><select id="sJoinAs">${chars.map((x) => `<option value="${x.id}">${esc(x.name)}</option>`).join('')}</select><button id="bJoinRoom">${esc(t('joinRoom'))}</button></div>
+        <div class="advance"><input id="iCode" placeholder="${esc(t('roomCode'))}" maxlength="8" autocapitalize="characters"><button id="bJoinRoom">${esc(t('joinRoom'))}</button></div>
         ${chars.length ? '' : `<p class="small">${getLang() === 'it' ? 'Aggiungi i personaggi qui sotto: ognuno avrà le sue strutture.' : 'Add the characters below: each will have their own facilities.'}</p>`}</div>`;
   return `${who}
     <h3>${getLang() === 'it' ? 'Personaggi' : 'Characters'}</h3>
@@ -445,8 +446,10 @@ function renderCard() {
   if (f) body = facilityCard(f);
   else {
     const opts = Object.values(c.cat.facilities).filter((d) => (key.startsWith('a:') ? d.where !== 'below' : d.where !== 'above'));
-    const rows = opts.map((d) => ({ d, ok: canBuild(state, c, d.id, key) })).filter((x) => x.ok.ok || x.ok.why === 'requires' || x.ok.why === 'unique');
-    rows.sort((a, b) => Number(b.ok.ok) - Number(a.ok.ok));
+    const rows = opts.map((d) => ({ d, ok: canBuild(state, c, d.id, key), land: d.needs ? landPreview(state, c, d.needs, key) * 2 > 0.4 : true })).filter((x) => x.ok.ok || x.ok.why === 'requires' || x.ok.why === 'unique');
+    // What can stand here and has its land first, then what lacks its land, then what cannot be built yet.
+    const rank = (x) => (x.ok.ok ? (x.land ? 0 : 1) : 2);
+    rows.sort((a, b) => rank(a) - rank(b));
     body = rows.length ? `<div class="build-list">${rows.map(({ d, ok }) => {
       const cost = Object.entries(d.build).filter(([k]) => k !== 'days').map(([k, v]) => `${num(v)} ${k === 'Coin' ? t('gp') : resName(c, k).toLowerCase()}`).join(', ');
       const need = d.needs ? needLine(d, key) : '';
@@ -542,9 +545,10 @@ function wirePanel() {
   p.querySelectorAll('[data-unchar]').forEach((b) => { b.onclick = () => act({ op: 'character', remove: b.dataset.unchar }); });
   if ($('bDeposit')) $('bDeposit').onclick = () => { const n = Number($('iDeposit').value); if (n > 0) act({ op: 'deposit', amount: n }); };
   if ($('bOpenRoom')) $('bOpenRoom').onclick = () => openRoom();
-  if ($('bJoinRoom')) $('bJoinRoom').onclick = () => joinRoom($('iCode').value, $('sJoinAs').value);
+  if ($('bJoinRoom')) $('bJoinRoom').onclick = () => joinRoom($('iCode').value, null);
   if ($('bInvite')) $('bInvite').onclick = () => copy(`${location.origin}${location.pathname}?join=${room.code}`);
   if ($('bLeaveRoom')) $('bLeaveRoom').onclick = () => leaveRoom();
+  if ($('bPick')) $('bPick').onclick = () => pickCharacter();
   if ($('bOffer')) $('bOffer').onclick = () => party.offer().then(() => toast(t('done')));
   p.querySelectorAll('[data-held]').forEach((b) => { b.onclick = () => { party.decide(b.dataset.held, !!b.dataset.yes); render(); }; });
   p.querySelectorAll('[data-adopt]').forEach((b) => { b.onclick = () => party.adopt(Number(b.dataset.adopt)); });
@@ -1129,21 +1133,34 @@ async function startParty(role, code, character) {
       if (n.t === 'resync') toast(getLang() === 'it' ? 'Risincronizzazione col Master…' : 'Catching up with the DM…');
       if (n.t === 'waiting') toast(t('held'));
       if (n.t === 'held' || n.t === 'seat' || n.t === 'offer') render();
-      if (n.t === 'synced') toast(getLang() === 'it' ? 'Sincronizzato' : 'In step with the DM');
+      if (n.t === 'synced') {
+        toast(getLang() === 'it' ? 'Sincronizzato' : 'In step with the DM');
+        if (!party.isDM && !party.character) pickCharacter();
+      }
     },
   });
   room = { code: w.room, rt };
-  ui.me = role === 'dm' ? DM : character;
-  if (role === 'dm') await party.open(); else party.hello();
+  ui.me = role === 'dm' ? DM : character || 'watch';
+  if (role === 'dm') await party.open(); else if (character) party.hello();
   tally('online');
   ui.tab = 'party';
   render();
 }
 const openRoom = () => startParty('dm', '');
-function joinRoom(code, character) {
+function joinRoom(code, character = null) {
   const c = String(code || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
   if (!c) return;
-  startParty('player', c, character || state.characters[0]?.id || null);
+  startParty('player', c, character || null);
+}
+
+/** A player who joined a room says which character of the DM's bastion they play. */
+function pickCharacter() {
+  const chars = state.characters;
+  modal(`<h2>${esc(t('playAs'))}</h2>
+    <p>${getLang() === 'it' ? `Sei nella stanza del bastione ${esc(state.name)}. Chi interpreti? Darai ordini alle strutture del tuo personaggio; il Master fa passare il tempo.` : `You are in the room of ${esc(state.name)}. Who do you play? You will order your character's facilities; the Dungeon Master lets time pass.`}</p>
+    <div class="saves">${chars.map((x) => `<button data-play="${x.id}"><b>${esc(x.name)}</b> ${x.player ? `<small>(${esc(x.player)})</small>` : ''}</button>`).join('') || `<p class="small">${getLang() === 'it' ? 'Il Master non ha ancora aggiunto personaggi: chiediglielo (scheda Gruppo).' : 'The DM has not added any characters yet: ask them to (Party tab).'}</p>`}</div>
+    <p class="small">${getLang() === 'it' ? 'Chiudi per guardare soltanto.' : 'Close to just watch.'}</p>`);
+  $('modalBody').querySelectorAll('[data-play]').forEach((b) => { b.onclick = () => { party.character = b.dataset.play; ui.me = b.dataset.play; party.hello(); closeModal(); render(); }; });
 }
 function leaveRoom() {
   try { room?.rt.leave(); } catch { /* gone */ }
@@ -1215,9 +1232,7 @@ async function boot() {
   if (join) {
     ui.tab = 'party';
     render();
-    if (state.characters.length) joinRoom(join, state.characters[0].id);
-    else toast(getLang() === 'it' ? 'Per entrare: scegli il personaggio nella scheda Gruppo e premi Entra.' : 'To join: pick your character in the Party tab and press Join.', '', 7000);
-    if ($('iCode')) $('iCode').value = join;
+    joinRoom(join, null);
   }
   if (!saved && !join) welcome();
   window.__openbastion = {

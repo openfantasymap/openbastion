@@ -97,6 +97,7 @@ export class Party {
    * a promise that settles when the DM commits or refuses it.
    */
   request(cmd) {
+    if (!this.isDM && !this.character) return Promise.resolve({ ok: false, why: 'Choose your character first (Party tab)', code: 'who' });
     const by = this.isDM ? (cmd.by || DM) : this.character;
     const c = { ...cmd, by };
     if (this.isDM) return Promise.resolve(this.commit(c, null));

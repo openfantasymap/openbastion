@@ -141,6 +141,9 @@ export class Views {
   frame(state, ctx) {
     if (this.active === 'above') this.above.frame(aboveDisplay(state, ctx));
     else this.below.frame(belowDisplay(state));
+    // A young bastion is small: stand back enough to see where it can grow.
+    const v = this.view;
+    if (v.camGoal) v.camGoal.dist = Math.max(v.camGoal.dist, this.active === 'above' ? 17 : 26);
   }
 
   /** Glides the camera to a place. */

@@ -54,6 +54,8 @@ button.icon:hover { background: #f4ecd944 !important; }
 /* ---- guide */
 #guide { position: fixed; left: 10px; top: 112px; width: min(330px, calc(100vw - 190px)); z-index: 8; background: #f6efddf2; border: 1px solid var(--line); border-radius: 12px; padding: 8px 12px; box-shadow: var(--shadow); font-size: .9rem; max-height: calc(100vh - var(--dock-h) - 130px); overflow: auto; }
 #guide:has(.guide-min) { background: none; border: 0; box-shadow: none; padding: 0; width: auto; }
+.g-hide { position: absolute; top: 6px; right: 8px; }
+#guide { position: fixed; }
 .g-head { display: flex; justify-content: space-between; align-items: center; font-size: .72rem; text-transform: uppercase; letter-spacing: .06em; color: #6b5a40; }
 .g-phase { font-family: var(--title); font-weight: 700; font-size: 1.02rem; margin: 2px 0; }
 #guide p { margin: 4px 0; }
@@ -190,15 +192,18 @@ legend { font-weight: 600; padding: 0 4px; }
   #who b { font-size: .98rem; }
   #stores { top: 50px; }
   .viewswitch { top: auto; bottom: calc(var(--dock-h) + 10px); right: 10px; }
-  #guide { top: 104px; width: calc(100vw - 20px); max-height: 30vh; font-size: .84rem; }
-  #guide .g-steps { display: none; }
-  #toasts { top: auto; bottom: calc(var(--dock-h) + 60px); }
+  #guide { top: auto; bottom: calc(var(--dock-h) + 8px); left: 8px; width: calc(100vw - 168px); max-height: 24vh; font-size: .8rem; padding: 4px 10px 6px; }
+  #guide .g-steps, #guide > p, .g-head { display: none; }
+  #guide .g-phase { font-size: .9rem; display: inline; }
+  #guide button.go { margin-top: 3px; min-height: 30px; padding: 3px 8px; }
+  #guide .g-advice { margin: 2px 0; font-size: .8rem; }
+  #toasts { top: 104px; bottom: auto; }
   .tab { font-size: .7rem; }
-  .sheet-card { left: 8px; right: 8px; width: auto; top: auto; bottom: calc(var(--dock-h) - 40px); max-height: calc(100vh - 110px); }
+  .sheet-card { left: 6px; right: 6px; width: auto; top: 96px; bottom: 6px; max-height: none; z-index: 14; }
   .menu { grid-template-columns: 1fr; }
   .def-row { grid-template-columns: 1fr auto auto; }
   .def-row > span:first-child small:last-child { display: none; }
-  #tip { bottom: calc(var(--dock-h) + 58px); }
+  #tip { bottom: auto; top: 104px; }
 }
 body.touch .flabel { font-size: .7rem; }
 
