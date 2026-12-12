@@ -13,7 +13,7 @@ const EN = {
   tabBuild: 'Build', tabFacilities: 'Facilities', tabTime: 'Time', tabLog: 'Log', tabParty: 'Party',
   // Guide
   guide: 'Next step', goal: 'Goal: keep your bastion fed, paid and defended between your adventures, and grow its Renown.',
-  layingHint: 'Tap a glowing spot to lay it there (on a phone: tap it, then tap again or press Place). ⟲ ⟳ turn it.', pickHint: 'Pick a tile below to lay it next to your land, or tap a tile you laid to build on it.', pickHintBelow: 'Pick a corridor or room below to dig it, or tap a room you dug to build in it.',
+  layingHint: 'Click a glowing spot to lay it there. R or right click turns it.', layingHintTouch: 'Tap a glowing spot, then tap it again (or Place) to lay it. ⟲ ⟳ turn it.', pickHint: 'Pick a tile below to lay it next to your land, or tap a tile you laid to build on it.', pickHintBelow: 'Pick a corridor or room below to dig it, or tap a room you dug to build in it.',
   digCost: 'dig: {n} gp', thenBuild: 'then build: {what}', placeHint: 'tap a glowing spot first', notEnoughOf: 'Not enough {what}: {need} needed, {have} in store',
   notHere: 'It does not fit there: tap a glowing spot, or Done to stop.', legend: '● working · ○ idle (no order) · ⚒ being built · ✖ damaged. Tap one to open it.', guideDone: 'Done', guideHide: 'Hide the guide', guideShow: 'Show the guide',
   phase1: '1. Lay the land', phase1Text: 'Lay tiles around your keep: fields, a forest, a village. Each costs coin.',
@@ -67,7 +67,7 @@ const IT = {
   above: 'In superficie', below: 'Sottoterra', goBelow: 'Scendi', goAbove: 'Sali', views: 'Viste',
   tabBuild: 'Costruisci', tabFacilities: 'Strutture', tabTime: 'Tempo', tabLog: 'Registro', tabParty: 'Gruppo',
   guide: 'Prossimo passo', goal: 'Scopo: tenere il bastione sfamato, pagato e difeso tra un’avventura e l’altra, e farne crescere la Fama.',
-  layingHint: 'Tocca un punto luminoso per posarlo lì (sul telefono: toccalo, poi tocca di nuovo o premi Posa). ⟲ ⟳ lo ruotano.', pickHint: 'Scegli qui sotto una casella da posare accanto alle tue terre, o tocca una casella posata per costruirci.', pickHintBelow: 'Scegli qui sotto un corridoio o una stanza da scavare, o tocca una stanza scavata per costruirci.',
+  layingHint: 'Clicca un punto luminoso per posarlo lì. R o il tasto destro lo ruotano.', layingHintTouch: 'Tocca un punto luminoso, poi toccalo di nuovo (o Posa) per posarlo. ⟲ ⟳ lo ruotano.', pickHint: 'Scegli qui sotto una casella da posare accanto alle tue terre, o tocca una casella posata per costruirci.', pickHintBelow: 'Scegli qui sotto un corridoio o una stanza da scavare, o tocca una stanza scavata per costruirci.',
   digCost: 'scavo: {n} mo', thenBuild: 'poi costruisci: {what}', placeHint: 'tocca prima un punto luminoso', notEnoughOf: 'Non basta: {what}, servono {need}, in magazzino {have}',
   notHere: 'Lì non sta: tocca un punto luminoso, o Fatto per smettere.', legend: '● al lavoro · ○ inattiva (senza ordine) · ⚒ in costruzione · ✖ danneggiata. Toccane una per aprirla.', guideDone: 'Fatto', guideHide: 'Nascondi la guida', guideShow: 'Mostra la guida',
   phase1: '1. Disponi le terre', phase1Text: 'Posa caselle intorno al mastio: campi, un bosco, un villaggio. Ognuna costa monete.',

@@ -156,7 +156,9 @@ function renderStores() {
   }
   const nStaff = Object.keys(state.staff).length;
   out.push(chip(t('staff'), nStaff, getLang() === 'it' ? 'Salariati: ogni giorno prendono la paga e una razione e lavorano dove sono assegnati.' : 'Hirelings: every day they take their pay and a ration, and work where they are posted.'));
-  out.push(chip(t('defence'), num(defenseOf(state, c).total, 0), getLang() === 'it' ? 'La difesa con cui il bastione combatterebbe ora (dettagli nella scheda Tempo).' : 'The defence the bastion would fight with now (details in the Time tab).'));
+  const dsum = defenseOf(state, c);
+  const parts = dsum.parts.map((p) => `${p.what === 'defenders' ? `${p.count} × ${defenderName(c, p.kind)}` : p.what === 'facility' ? facName(c, p.type) : getLang() === 'it' ? `${p.tiles} caselle di villaggio` : `${p.tiles} village tiles`} ${num(p.n)}`).join(' + ');
+  out.push(chip(t('defence'), num(dsum.total, 0), `${getLang() === 'it' ? 'Difesa' : 'Defence'} = ${parts || '0'}`));
   out.push(chip(t('renown'), num(state.stores['Bastion.Renown'] || 0, 0), tr(c.cat.resources['Bastion.Renown'], 'text'), 'gold'));
   $('stores').innerHTML = out.join('');
 }
@@ -269,7 +271,7 @@ function panelBuild() {
         return `<button class="pal-item ${cur === key ? 'on' : ''}" data-lay="${esc(JSON.stringify({ base: k.base, feature: k.feature, mix: k.mix, split: k.split }))}"><img src="${img}" alt=""><span>${esc(tileLabel(k))}</span><small>${num(tileCost(c, k))} ${t('gp')}</small></button>`;
       }).join('')}</div></div>`;
     }).join('');
-    return `<div class="hint">${esc(ui.mode.above.t === 'lay' ? t('layingHint') : t('pickHint'))}</div>${layControls('above')}${groups}`;
+    return `<div class="hint">${esc(ui.mode.above.t === 'lay' ? t(ui.touch ? 'layingHintTouch' : 'layingHint') : t('pickHint'))}</div>${layControls('above')}${groups}`;
   }
   const cur = ui.mode.below.t === 'dig' ? ui.mode.below.kind : '';
   const kinds = SANDBOX_KINDS;
@@ -282,7 +284,7 @@ function panelBuild() {
     const fits = Object.values(c.cat.facilities).filter((f) => f.where !== 'above' && f.seat.includes(k)).map((f) => tr(f));
     return `<button class="pal-item ${cur === k ? 'on' : ''}" data-dig="${k}"><img src="${img}" alt=""><span>${esc(pieceLabel(k))}</span><small>${esc(t('digCost', { n: num(digCost(c, k)) }))}${fits.length ? `<br>${esc(t('thenBuild', { what: fits.slice(0, 2).join(', ') }))}` : ''}</small></button>`;
   };
-  return `<div class="hint">${esc(ui.mode.below.t === 'dig' ? t('layingHint') : t('pickHintBelow'))}</div>${layControls('below')}
+  return `<div class="hint">${esc(ui.mode.below.t === 'dig' ? t(ui.touch ? 'layingHintTouch' : 'layingHint') : t('pickHintBelow'))}</div>${layControls('below')}
     <div class="seg"><button class="${ui.style === 'dungeon' ? 'on' : ''}" data-style="dungeon">${esc(t('stone'))}</button><button class="${ui.style === 'cave' ? 'on' : ''}" data-style="cave">${esc(t('cave'))}</button></div>
     <div class="pal-group"><h4>${esc(t('corridors'))}</h4><div class="pal">${corridors.map(item).join('')}</div></div>
     <div class="pal-group"><h4>${esc(t('rooms'))}</h4><div class="pal">${plain.map(item).join('')}</div></div>
@@ -452,7 +454,8 @@ function renderCard() {
     body = rows.length ? `<div class="build-list">${rows.map(({ d, ok }) => {
       const cost = Object.entries(d.build).filter(([k]) => k !== 'days').map(([k, v]) => `${num(v)} ${k === 'Coin' ? t('gp') : resName(c, k).toLowerCase()}`).join(', ');
       const need = d.needs ? needLine(d, key) : '';
-      return `<div class="build-opt ${ok.ok ? '' : 'no'}"><div><b>${esc(tr(d))}</b> <small>${esc(cost)} · ${esc(t('days', { n: ctx().toggles.buildtime ? d.build.days : 0 }))}</small><p>${esc(tr(d, 'text'))}</p>${need}${ok.ok ? '' : `<p class="why">${esc(t(`why_${ok.why}`, { what: ok.requires ? facName(c, ok.requires) : '' }))}</p>`}</div>${ok.ok ? `<button class="primary" data-build="${d.id}">${esc(t('buildHere'))}</button>` : ''}</div>`;
+      const short = c.toggles.costs ? Object.entries(d.build).filter(([k, v]) => k !== 'days' && (state.stores[k] || 0) + 1e-9 < v).map(([k]) => resName(c, k)) : [];
+      return `<div class="build-opt ${ok.ok ? '' : 'no'}"><div><b>${esc(tr(d))}</b> <small>${esc(cost)} · ${esc(t('days', { n: ctx().toggles.buildtime ? d.build.days : 0 }))}</small><p>${esc(tr(d, 'text'))}</p>${need}${ok.ok ? '' : `<p class="why">${esc(t(`why_${ok.why}`, { what: ok.requires ? facName(c, ok.requires) : '' }))}</p>`}${ok.ok && short.length ? `<p class="why">${esc(t('notEnough', { what: short.join(', ') }))}</p>` : ''}</div>${ok.ok ? `<button class="primary" data-build="${d.id}" ${short.length ? 'disabled' : ''}>${esc(t('buildHere'))}</button>` : ''}</div>`;
     }).join('')}</div>` : `<p>${esc(t('nothingFits'))}</p>`;
   }
   el.innerHTML = `<div class="card-head"><h3>${esc(title)}</h3><button class="close" id="bCardClose" aria-label="${esc(t('close'))}">✕</button></div><div class="card-body">${body}</div>`;

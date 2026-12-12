@@ -75,7 +75,7 @@ export function lineText(l, state, ctx) {
 export function attackText(l, ctx) {
   const foes = l.foes.map((f) => `${f.n} × ${creatureName(ctx, f.creature)} (${num(f.threat)} ${L('each', 'l’uno')})`).join(', ');
   const parts = l.defense.parts.map((p) => {
-    if (p.what === 'defenders') return `${p.count || ''}${p.count ? ' × ' : ''}${defenderName(ctx, p.kind)} ${num(p.n)}`;
+    if (p.what === 'defenders') return `${p.count ? `${p.count} × ` : ''}${defenderName(ctx, p.kind)} = ${num(p.n)}`;
     if (p.what === 'facility') return `${facName(ctx, p.type)} ${num(p.n)}`;
     if (p.what === 'land') return L(`${p.tiles} village tiles ${num(p.n)}`, `${p.tiles} caselle di villaggio ${num(p.n)}`);
     return num(p.n);
