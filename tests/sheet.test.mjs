@@ -29,6 +29,10 @@ test('the sheet has the maps, facilities, stores, defenders, defence and the log
   setLang('en');
   const st = bastion();
   const html = sheetHTML(st, C(st), { images: { above: 'data:image/png;base64,AAA', below: 'data:image/png;base64,BBB' } });
+  const plain = sheetHTML(st, C(st));
+  assert.equal((plain.match(/<svg /g) || []).length, 2, 'two plans');
+  assert.ok(plain.includes('>Tavern') && plain.includes('▲ keep'), 'facilities named on the plans, the stairs below');
+  assert.ok(!/fill="#(?!fff|eee|000|555)[0-9a-f]{3,6}"/i.test(plain), 'only black, white and greys');
   for (const s of ['Ravenmoor', 'Westwatch, Planetos', 'Kara (Anna)', 'Keep', 'Tavern', 'Coin', 'Food', 'Guard', 'CR 1/8', 'Defence', 'Turn log', 'data:image/png;base64,AAA', 'data:image/png;base64,BBB', 'Siege']) assert.ok(html.includes(s), s);
   assert.ok(html.includes('This work includes material from the System Reference Document 5.2.1'), 'the attribution');
   assert.ok(html.includes('the original OpenBastion rules'));
@@ -41,6 +45,6 @@ test('the sheet without map pictures, and in Italian', () => {
   const st = bastion();
   const html = sheetHTML(st, C(st));
   assert.ok(html.includes('Taverna') && html.includes('Registro dei turni') && html.includes('Monete'));
-  assert.ok(html.includes('class="sh-noimg"'));
+  assert.ok(html.includes('class="sh-plan"') && html.includes('<svg'), 'black-and-white plans of both levels');
   setLang('en');
 });

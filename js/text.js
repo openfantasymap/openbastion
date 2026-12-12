@@ -73,16 +73,18 @@ export function lineText(l, state, ctx) {
 
 /** An attack, with its whole sum: foes, defence by part, the die, the ratio, the outcome. */
 export function attackText(l, ctx) {
-  const foes = l.foes.map((f) => `${f.n} × ${creatureName(ctx, f.creature)} (${num(f.threat)})`).join(', ');
+  const foes = l.foes.map((f) => `${f.n} × ${creatureName(ctx, f.creature)} (${num(f.threat)} ${L('each', 'l’uno')})`).join(', ');
   const parts = l.defense.parts.map((p) => {
-    if (p.what === 'defenders') return `${defenderName(ctx, p.kind)} ${num(p.n)}`;
+    if (p.what === 'defenders') return `${p.count || ''}${p.count ? ' × ' : ''}${defenderName(ctx, p.kind)} ${num(p.n)}`;
     if (p.what === 'facility') return `${facName(ctx, p.type)} ${num(p.n)}`;
     if (p.what === 'land') return L(`${p.tiles} village tiles ${num(p.n)}`, `${p.tiles} caselle di villaggio ${num(p.n)}`);
     return num(p.n);
   }).join(' + ');
+  const fortuneNote = L('a d6 of fortune', 'un d6 di sorte');
   const factors = l.defense.factors.map((f) => `${L({ drilled: 'drilled', armed: 'armed', warned: 'warned' }[f.what], { drilled: 'addestrati', armed: 'armati', warned: 'avvisati' }[f.what])} ×${num(f.k, 2)}`).join(', ');
   const allies = l.allies.length ? `; ${t('allies', { n: l.allies.reduce((a, b) => a + b, 0) })}` : '';
-  return `${tr(l, 'label')}! ${t('attackSum', { n: num(l.A) })}: ${foes}. ${t('defenceSum', { n: num(l.defense.total) })}: ${parts || '0'}${factors ? ` (${factors})` : ''}${allies}; ${t('fortune', { d: l.die, s: 6, k: num(l.luck, 2) })} → ${num(l.D)}. ${t('ratioLine', { r: num(l.ratio, 2) })}: ${tr(l, 'outcomeLabel')}. ${tr(l, 'outcomeText')}`;
+  const scale = L('(1.5 or more: routed; 1: held; 0.6: breached; less: sacked)', '(1,5 o più: messi in fuga; 1: respinti; 0,6: breccia; meno: saccheggio)');
+  return `${tr(l, 'label')}! ${t('attackSum', { n: num(l.A) })}: ${foes}. ${t('defenceSum', { n: num(l.defense.total) })}: ${parts || '0'}${factors ? ` (${factors})` : ''}${allies}; ${t('fortune', { d: l.die, s: 6, k: num(l.luck, 2) })} → ${num(l.D)}. ${t('ratioLine', { r: num(l.ratio, 2) })} ${scale}: ${tr(l, 'outcomeLabel')}. ${tr(l, 'outcomeText')}`;
 }
 
 export { charName, amount };

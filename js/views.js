@@ -97,6 +97,10 @@ export class Views {
       this.above.templates[name] = gltf.scene;
     }
     this.flagGeo = new THREE.ConeGeometry(0.12, 0.5, 4);
+    // Where a tile or piece fits glows brighter than in the games, so it reads on a small screen.
+    this.above.markerMat.opacity = 0.42;
+    this.above.ringMat.opacity = 0.95;
+    this.below.markerMat.opacity = 0.42;
   }
 
   get view() { return this[this.active]; }

@@ -47,8 +47,13 @@ for f in glassbox toml params rng fingerprint; do
   # These already carry a line about where OpenStrata had them from; keep it, add ours above.
   copy "$STRATA/src/$f.js" "js/glassbox/$f.js" "OpenStrata (https://github.com/sirmmo/openstrata, src/$f.js, GPL-3.0-or-later) at $s" ''
 done
+# Keep OpenBastion's own scenario (bastion.scn), then regenerate expected.json with the crate.
+own=$(mktemp)
+cp tests/glassbox/bastion.scn "$own" 2>/dev/null || true
 rm -rf tests/glassbox tools/glassbox-conformance
 cp -r "$STRATA/tests/glassbox" tests/glassbox
+[ -s "$own" ] && cp "$own" tests/glassbox/bastion.scn
+rm -f "$own"
 mkdir -p tools/glassbox-conformance
 cp -r "$STRATA/tools/glassbox-conformance/src" "$STRATA/tools/glassbox-conformance/Cargo.toml" "$STRATA/tools/glassbox-conformance/Cargo.lock" tools/glassbox-conformance/
 cp "$STRATA/tools/glassbox-conformance/.gitignore" tools/glassbox-conformance/ 2>/dev/null || true
@@ -80,4 +85,11 @@ KAYKIT=${KAYKIT:-/srv/games/assets/KayKit_Medieval_Hexagon_Pack_1.0_FREE/KayKit_
 for f in buildings/neutral/building_destroyed buildings/blue/building_tower_catapult_blue decoration/props/weaponrack decoration/props/target; do
   cp "$KAYKIT/$f.gltf" "$KAYKIT/$f.bin" models/
 done
+# expected.json must cover bastion.scn too: run the real crate on every scenario.
+CARGO=${CARGO:-$HOME/.cargo/bin/cargo}
+if [ -x "$CARGO" ]; then
+  (cd tools/glassbox-conformance && "$CARGO" run -q --release --offline -- ../../tests/glassbox/*.scn) > tests/glassbox/expected.json.new && mv tests/glassbox/expected.json.new tests/glassbox/expected.json
+else
+  echo "no cargo: regenerate tests/glassbox/expected.json with tools/glassbox-conformance" >&2
+fi
 echo "vendored OpenDorf $d, OpenDelve $e, OpenStrata $s, Lilienstern $l"

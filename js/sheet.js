@@ -3,6 +3,7 @@
 // render it too; style.css's print rules lay it out for paper, in black and white.
 import { t, tr, num, getLang } from './i18n.js';
 import { lineText, resName, facName, defenderName, charName } from './text.js';
+import { abovePlan, belowPlan } from './plan.js';
 import { defenseOf, areaOf, staffAt, staffRoom, facDef, seasonOf, turnDays, housing, storageCap } from './engine.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -21,7 +22,10 @@ export function sheetHTML(state, ctx, { images = {}, turns = 12 } = {}) {
   for (const d of Object.values(state.defenders)) byKind[d.kind] = (byKind[d.kind] || 0) + 1;
   const original = ctx.packages.every((p) => p.origin === 'shipped');
   const rows = (list) => list.join('');
-  const map = (src, label, cls) => `<figure class="sh-map ${cls}">${src ? `<img src="${src}" alt="${esc(label)}">` : `<div class="sh-noimg">${esc(label)}</div>`}<figcaption>${esc(label)}</figcaption></figure>`;
+  // Plans drawn in black and white (js/plan.js); a picture may be given instead.
+  const map = (src, svg, label, cls) => `<figure class="sh-map ${cls}">${src ? `<img src="${src}" alt="${esc(label)}">` : svg ? `<div class="sh-plan">${svg}</div>` : `<div class="sh-noimg">${esc(label)}</div>`}<figcaption>${esc(label)}</figcaption></figure>`;
+  let plans = { above: null, below: null };
+  try { plans = { above: abovePlan(state, ctx), below: belowPlan(state, ctx) }; } catch { /* a picture-less sheet */ }
   const status = (f) => (f.status === 'building' || f.status === 'repairing' ? t(`status_${f.status}`, { n: f.left }) : t(`status_${f.status}`));
   const log = state.log.slice(-turns).reverse();
   return `<article class="sheet" lang="${getLang()}">
@@ -34,7 +38,7 @@ export function sheetHTML(state, ctx, { images = {}, turns = 12 } = {}) {
       </div>
       <div class="sh-score"><b>${num(state.stores['Bastion.Renown'] || 0)}</b><span>${t('renown')}</span></div>
     </header>
-    <div class="sh-maps">${map(images.above, t('above'), 'above')}${map(images.below, t('below'), 'below')}</div>
+    <div class="sh-maps">${map(images.above, plans.above, t('above'), 'above')}${map(images.below, plans.below, t('below'), 'below')}</div>
     <div class="sh-cols">
       <section>
         <h2>${L('Facilities', 'Strutture')} (${facs.length})</h2>

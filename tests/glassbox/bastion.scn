@@ -1,0 +1,89 @@
+# OpenBastion's kind of rules, in miniature: land units emit their maps round them, hirelings are
+# paid and send a day of work (an agent resource that stays at their place) to the facility there,
+# a farm by fields gives food in proportion to the work it gets and only in the growing season,
+# upkeep is gated by a switch resource, the wilds breathe danger in and a watchtower takes it away.
+places 5
+edge 0 1
+edge 0 2
+edge 2 3
+edge 3 4
+accounts 1
+unitdef wilds Wilds
+unitdef field Field
+unitdef forest Forest
+unitdef labourer Labourer
+unitdef farm Farm
+unitdef tower Watchtower
+unitdef guard Guard
+mapdef Grain decay 0.5
+mapdef Wood decay 0.5
+mapdef Season max 1
+mapdef Danger decay 0.1 diffuse 0.2 max 100
+resource Labour agent reach 0
+unit field 1 0
+unit field 2 0
+unit forest 3 0
+unit wilds 4 0
+unit farm 0 0
+unit labourer 0 0
+unit labourer 0 0
+unit tower 3 0
+unit labourer 3 0
+unit guard 0 0
+map Season 0 1
+map Season 1 1
+map Season 2 0.25
+account 0 Coin 3.5
+account 0 Food 2
+account 0 Switch 1
+steps 8
+---
+unitRule land-field
+    appliesTo field
+    map Grain out 1 radius 1
+end
+unitRule land-forest
+    appliesTo forest
+    map Wood out 1 radius 1
+end
+unitRule wilds
+    map Danger out 2
+end
+unitRule pay
+    appliesTo labourer
+    global Coin in 0.2
+    agent Labour out 1
+end
+unitRule rations
+    appliesTo labourer guard
+    global Food in 1
+end
+unitRule farm-summer
+    appliesTo farm
+    map Grain greater 0.4
+    map Season greater 0.4
+    agent Labour in 3
+    global Food out 12
+end
+unitRule farm-winter
+    appliesTo farm
+    map Grain greater 0.4
+    map Season atMost 0.4
+    agent Labour in 3
+    global Food out 4
+end
+unitRule upkeep
+    appliesTo farm tower
+    test global Switch atLeast 1
+    global Coin in 0.1
+end
+unitRule watch
+    appliesTo tower
+    agent Labour in 1
+    map Danger in 2 radius 3
+    log Watch 1
+end
+unitRule guard
+    global Coin in 2
+    map Danger in 0.2 radius 1
+end

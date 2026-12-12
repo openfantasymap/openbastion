@@ -91,7 +91,7 @@ async function act(cmd) {
 }
 
 function explain(e) {
-  if (e.code === 'cost' && e.args?.res) return t('notEnough', { what: `${resName(ctx(), e.args.res)} (${num(e.args.need)} / ${num(e.args.have)})` });
+  if (e.code === 'cost' && e.args?.res) return t('notEnoughOf', { what: resName(ctx(), e.args.res), need: num(e.args.need), have: num(e.args.have) });
   return e.message;
 }
 
@@ -151,9 +151,8 @@ function renderStores() {
   const chip = (label, value, title, cls = '') => `<button class="chip ${cls}" title="${esc(title)}" data-tip="${esc(title)}"><span class="lbl">${esc(label)}</span><b>${esc(value)}</b></button>`;
   const out = [];
   for (const [id] of CHIPS) {
-    if (id === 'Bastion.Iron' && !(state.stores[id] > 0)) continue;
     const r = c.cat.resources[id];
-    out.push(chip(resName(c, id), `${num(state.stores[id] || 0, 0)}${id === 'Coin' ? ` ${t('gp')}` : ''}`, tr(r, 'text') || resName(c, id), id === 'Coin' && (state.stores.Coin || 0) < 30 ? 'warn' : ''));
+    out.push(chip(id === 'Bastion.Recruits' ? t('recruitsChip') : resName(c, id), `${num(state.stores[id] || 0, 0)}${id === 'Coin' ? ` ${t('gp')}` : ''}`, tr(r, 'text') || resName(c, id), id === 'Coin' && (state.stores.Coin || 0) < 30 ? 'warn' : ''));
   }
   const nStaff = Object.keys(state.staff).length;
   out.push(chip(t('staff'), nStaff, getLang() === 'it' ? 'Salariati: ogni giorno prendono la paga e una razione e lavorano dove sono assegnati.' : 'Hirelings: every day they take their pay and a ration, and work where they are posted.'));
@@ -174,9 +173,9 @@ function steps() {
   const above = Object.values(state.facilities).filter((f) => f.view === 'above' && f.type !== 'keep');
   const below = Object.values(state.facilities).filter((f) => f.view === 'below');
   return [
-    { id: 'lay3', phase: 1, done: state.above.moves.length >= 3, go: () => { switchView('above'); ui.tab = 'build'; } },
+    { id: 'lay3', phase: 1, done: state.above.moves.length >= 3, go: () => { switchView('above'); ui.tab = 'build'; setMode('above', { t: 'lay', kind: { base: 'grass', feature: 'field' } }); toast(t('laying')); } },
     { id: 'build1', phase: 2, done: above.length >= 1, go: () => { switchView('above'); setMode('above', { t: 'select' }); toast(t('tapTile')); } },
-    { id: 'dig2', phase: 3, done: state.below.moves.length >= 2, go: () => { switchView('below'); ui.tab = 'build'; } },
+    { id: 'dig2', phase: 3, done: state.below.moves.length >= 2, go: () => { switchView('below'); ui.tab = 'build'; setMode('below', { t: 'dig', kind: 'corridor' }); toast(t('laying')); } },
     { id: 'buildBelow', phase: 3, done: below.length >= 1, go: () => { switchView('below'); setMode('below', { t: 'select' }); toast(t('tapRoom')); } },
     { id: 'hire', phase: 4, done: Object.keys(state.staff).length >= 1 && Object.values(state.facilities).some((f) => f.order), go: () => { ui.tab = 'facilities'; } },
     { id: 'advance', phase: 5, done: state.turn >= 1, go: () => { ui.tab = 'time'; } },
@@ -208,7 +207,7 @@ function renderGuide() {
        <ol class="g-steps">${list.map((s) => `<li class="${s.done ? 'done' : s === next ? 'now' : ''}">${s.done ? '✓ ' : ''}${esc(t(`steps.${s.id}`))}</li>`).join('')}</ol>
        <button class="go" id="bGuideGo">${esc(t('steps.' + next.id))} →</button>`
     : `<div class="g-phase">${esc(t('phase6'))}</div><ul class="g-advice">${advice().map((a) => `<li>${esc(a)}</li>`).join('')}</ul>`;
-  g.innerHTML = `<div class="g-head"><span>${esc(t('guide'))}</span></div><button class="mini g-hide" id="bGuideHide" aria-label="${esc(t('guideHide'))}" title="${esc(t('guideHide'))}">–</button>${body}`;
+  g.innerHTML = `<div class="g-goal">${esc(t('goal'))}</div><div class="g-head"><span>${esc(t('guide'))}</span></div><button class="mini g-hide" id="bGuideHide" aria-label="${esc(t('guideHide'))}" title="${esc(t('guideHide'))}">–</button>${body}`;
   $('bGuideHide').onclick = () => { ui.guide = false; store.set('openbastion.guide', 'off'); render(); };
   if (next) $('bGuideGo').onclick = () => { next.go(); render(); };
 }
@@ -270,7 +269,7 @@ function panelBuild() {
         return `<button class="pal-item ${cur === key ? 'on' : ''}" data-lay="${esc(JSON.stringify({ base: k.base, feature: k.feature, mix: k.mix, split: k.split }))}"><img src="${img}" alt=""><span>${esc(tileLabel(k))}</span><small>${num(tileCost(c, k))} ${t('gp')}</small></button>`;
       }).join('')}</div></div>`;
     }).join('');
-    return `<div class="hint">${esc(ui.mode.above.t === 'lay' ? t('laying') : t('palette'))} · ${esc(t('tapTile'))}</div>${layControls('above')}${groups}`;
+    return `<div class="hint">${esc(ui.mode.above.t === 'lay' ? t('layingHint') : t('pickHint'))}</div>${layControls('above')}${groups}`;
   }
   const cur = ui.mode.below.t === 'dig' ? ui.mode.below.kind : '';
   const kinds = SANDBOX_KINDS;
@@ -281,9 +280,9 @@ function panelBuild() {
     const style = PIECES[k].style || ui.style;
     const img = thumb('below', `b|${k}|${style}`, (cv) => views.below.thumbs.draw(cv, { kind: k, style, v: 7 }, 0));
     const fits = Object.values(c.cat.facilities).filter((f) => f.where !== 'above' && f.seat.includes(k)).map((f) => tr(f));
-    return `<button class="pal-item ${cur === k ? 'on' : ''}" data-dig="${k}"><img src="${img}" alt=""><span>${esc(pieceLabel(k))}</span><small>${num(digCost(c, k))} ${t('gp')}${fits.length ? ` · ${esc(fits.slice(0, 2).join(', '))}` : ''}</small></button>`;
+    return `<button class="pal-item ${cur === k ? 'on' : ''}" data-dig="${k}"><img src="${img}" alt=""><span>${esc(pieceLabel(k))}</span><small>${esc(t('digCost', { n: num(digCost(c, k)) }))}${fits.length ? `<br>${esc(t('thenBuild', { what: fits.slice(0, 2).join(', ') }))}` : ''}</small></button>`;
   };
-  return `<div class="hint">${esc(ui.mode.below.t === 'dig' ? t('laying') : t('palette'))} · ${esc(t('tapRoom'))}</div>${layControls('below')}
+  return `<div class="hint">${esc(ui.mode.below.t === 'dig' ? t('layingHint') : t('pickHintBelow'))}</div>${layControls('below')}
     <div class="seg"><button class="${ui.style === 'dungeon' ? 'on' : ''}" data-style="dungeon">${esc(t('stone'))}</button><button class="${ui.style === 'cave' ? 'on' : ''}" data-style="cave">${esc(t('cave'))}</button></div>
     <div class="pal-group"><h4>${esc(t('corridors'))}</h4><div class="pal">${corridors.map(item).join('')}</div></div>
     <div class="pal-group"><h4>${esc(t('rooms'))}</h4><div class="pal">${plain.map(item).join('')}</div></div>
@@ -294,7 +293,7 @@ function layControls(which) {
   const m = ui.mode[which];
   if (m.t !== 'lay' && m.t !== 'dig' && m.t !== 'enlarge') return '';
   return `<div class="laybar"><button data-rot="-1" aria-label="${esc(t('rotate'))}">⟲</button><button data-rot="1" aria-label="${esc(t('rotate'))}">⟳</button>
-    <button class="primary" id="bPlace" ${ui.selected ? '' : 'disabled'}>${esc(t('place'))}</button><button id="bStopLay">${esc(t('done'))}</button></div>`;
+    <button class="primary" id="bPlace" ${ui.selected ? '' : 'disabled'} title="${esc(t('placeHint'))}">${esc(t('place'))}</button>${ui.selected ? '' : `<span class="small">${esc(t('placeHint'))}</span>`}<button id="bStopLay">${esc(t('done'))}</button></div>`;
 }
 
 // ---- Facilities
@@ -331,7 +330,7 @@ function panelFacilities() {
     return `<div class="stock"><b>${esc(tr(r))}</b> ${num(v)} ${esc(r.unit === 'gp' ? t('gp') : '')}${can.length ? `<select data-take="${r.id}"><option value="">${getLang() === 'it' ? 'Prendi…' : 'Take…'}</option>${can.map((i) => `<option value="${i.id}">${esc(tr(i))} (${num(i.price)} ${t('gp')})</option>`).join('')}</select>` : ''}</div>`;
   }).join('');
   const loose = Object.values(state.staff).filter((s) => !s.at);
-  return `<div class="list">${facs.map(facLine).join('')}</div>
+  return `<p class="small legend">${esc(t('legend'))}</p><div class="list">${facs.map(facLine).join('')}</div>
     ${loose.length ? `<p class="warn">${loose.length} ${getLang() === 'it' ? 'salariati senza posto: aprilo da una struttura con spazio.' : 'hirelings without a post: give them one from a facility with room.'}</p>` : ''}
     <h3>${esc(t('defenders'))} <small>${esc(t('housing', { n: Object.keys(state.defenders).length, m: housing(state, c) }))} · ${esc(t('recruits'))} ${num(state.stores['Bastion.Recruits'] || 0, 0)}</small></h3>
     <div class="defs">${defRows}</div>
@@ -674,8 +673,8 @@ function tapAt(x, y) {
   if (m.t === 'lay' || m.t === 'dig' || m.t === 'enlarge') {
     const k = ui.view === 'above' ? `${cell.q},${cell.r}` : `${cell.x},${cell.y}`;
     if (!spots.has(k)) {
-      // A tap elsewhere on what is built opens it, as in select mode.
-      if (m.t !== 'enlarge') selectPlace(cell);
+      // Not a place it fits: say so (Done goes back to opening what is built).
+      toast(t('notHere'));
       return;
     }
     if (!ui.touch || m.t === 'enlarge') { placeAt(cell); return; }
@@ -706,6 +705,10 @@ function selectPlace(cell) {
 // Pointer input: drag to pan, right drag or two fingers to turn, wheel or pinch to zoom.
 
 const pointers = new Map();
+let ghostUntil = 0;
+document.addEventListener('click', (e) => {
+  if (performance.now() < ghostUntil && !e.target.closest('canvas')) { e.stopPropagation(); e.preventDefault(); }
+}, true);
 let drag = null;
 let pinch = null;
 for (const canvas of [$('cAbove'), $('cBelow')]) {
@@ -754,6 +757,8 @@ for (const canvas of [$('cAbove'), $('cBelow')]) {
     const wasTap = drag && !drag.moved && pointers.size === 1;
     pointers.delete(e.pointerId);
     if (wasTap && e.type === 'pointerup') {
+      // A touch is followed by a click where the finger was: swallow it if the tap opened something there.
+      if (e.pointerType === 'touch') ghostUntil = performance.now() + 450;
       if (drag.button === 2) rotate(1);
       else if (drag.button === 0) tapAt(e.clientX, e.clientY);
     }
@@ -833,11 +838,21 @@ function updateLabels() {
 // Toasts and dialogs
 
 function toast(text, cls = '', ms = 3200) {
+  // The same notice twice: one toast, counted.
+  const same = [...$('toasts').children].find((x) => x.dataset.text === text);
+  if (same) {
+    same.dataset.n = String(Number(same.dataset.n || 1) + 1);
+    same.textContent = `${text} ×${same.dataset.n}`;
+    clearTimeout(same.timer);
+    same.timer = setTimeout(() => same.remove(), ms);
+    return;
+  }
   const el = document.createElement('div');
+  el.dataset.text = text;
   el.className = `toast ${cls}`;
   el.textContent = text;
   $('toasts').append(el);
-  setTimeout(() => el.remove(), ms);
+  el.timer = setTimeout(() => el.remove(), ms);
 }
 
 function modal(html, { wide = false, onClose = null } = {}) {
@@ -1097,8 +1112,7 @@ function openAbout() {
 // Printing
 
 function printSheet() {
-  const images = { above: views.snapshot('above', state, ctx()), below: views.snapshot('below', state, ctx()) };
-  $('print').innerHTML = sheetHTML(state, ctx(), { images });
+  $('print').innerHTML = sheetHTML(state, ctx());
   $('print').setAttribute('aria-hidden', 'false');
   tally('print');
   setTimeout(() => { window.print(); }, 150);

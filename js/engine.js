@@ -747,13 +747,15 @@ export function defenseOf(state, ctx, from = 'wilds') {
   const deep = from === 'deep';
   // Defenders, by kind: half for one unpaid or unfed.
   const byKind = {};
+  const count = {};
   for (const d of Object.values(state.defenders)) {
     const u = state.units[`def:${d.id}`];
     const k = (u?.satisfaction ?? 1) >= 0.5 ? 1 : 0.5;
     byKind[d.kind] = (byKind[d.kind] || 0) + threatOf(ctx, creatureOf(ctx, d.kind)) * k;
+    count[d.kind] = (count[d.kind] || 0) + 1;
   }
   let men = 0;
-  for (const [kind, n] of Object.entries(byKind)) { parts.push({ what: 'defenders', kind, n }); men += n; }
+  for (const [kind, n] of Object.entries(byKind)) { parts.push({ what: 'defenders', kind, count: count[kind], n }); men += n; }
   const factors = [];
   if (state.flags.drill) factors.push({ what: 'drilled', k: E.drilled ?? 1.25 });
   // The armoury arms up to 6 a area, with 15 gp of weapons and 45 of armour each.

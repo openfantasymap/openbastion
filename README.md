@@ -1,0 +1,154 @@
+# OpenBastion
+
+Your D&D party's stronghold, built and run between adventures. Above ground you lay hex tiles and
+raise facilities on them; below ground you dig cellars, vaults, forges and crypts. They are **one
+bastion**: the keep's tile holds the stairs down. When the Dungeon Master says that days pass,
+the bastion works: hirelings gather, craft and trade, wages and upkeep are paid, and visitors,
+opportunities, trouble, omens and raids come. Keep it fed, paid and defended, and grow its renown.
+
+**Play:** https://ingmmo.com/openbastion/ (once published)
+
+OpenBastion joins two games: the free-build sandbox of [OpenDorf](https://github.com/sirmmo/opendorf)
+(hex tiles, three.js, KayKit models) above ground, and that of
+[OpenDelve](https://github.com/sirmmo/opendelve) (a square-grid dungeon) below. Its rules are written
+in [GlassBox](https://crates.io/crates/glassbox), the rule language of Lilienstern, so a bastion is a
+located entity that can also live inside a bigger simulated world.
+
+## The rules are original, and replaceable
+
+The rules shipped with OpenBastion are **original**: written for this game, as GlassBox packages,
+from first principles. They do not reproduce any published book's bastion rules, facilities, tables
+or numbers. What they take from Dungeons & Dragons is only open content from the **System Reference
+Document 5.2.1** (CC-BY-4.0): hirelings' pay, creatures' challenge ratings and XP, equipment prices
+and the crafting rules, kept in their own package (`rules/srd52-lite`).
+
+A group can load **its own rules** instead (menu › Rules › Import your own rules): a folder or files
+of a GlassBox package, checked against a JSON Schema, GlassBox's own parser and the script compiler,
+with every problem reported by file and line. Rules a group imports are that group's own
+responsibility. The format, and how to write a facility, are in [RULES-FORMAT.md](RULES-FORMAT.md).
+
+## How it plays
+
+1. **Lay the land.** Choose a tile in the Build tab (forest, fields, village, meadow, hills, roads,
+   rivers, coasts...) and lay it on a glowing spot next to the land you have. Tiles cost coin.
+2. **Raise facilities.** Tap a tile you laid: the card lists the facilities that can stand there,
+   with their cost, their days of work and whether the land round them suits them (a farm needs
+   fields beside it, a lumber camp woods, a quarry hills). Above ground: farm, lumber camp, quarry,
+   mine, herb garden, wool shed and stables, watermill, market, tavern, shrine, watchtower, walls,
+   catapult tower, barracks, archery range, blacksmith, harbour, well, dig site.
+3. **Dig the cellars.** *Go below* (the stairs under the keep). Dig corridors and rooms, door to
+   door, with OpenDelve's rules, and build in the rooms: storeroom, vault, forge, kitchen, feasting
+   hall, barracks, prison, chapel, library, crypt, deep mine, fishpond, mushroom grove, crystal
+   grotto, armoury, guardroom. A room's size is its area: 3×3 is 1, 5×3 is 2, 5×5 is 3, 7×5 is 4.
+4. **Staff and orders.** Open a facility: hire hirelings (each takes a recruit; skilled ones are
+   paid 2 gp a day and untrained ones 2 sp, as the SRD has it, and every one eats a ration) and give
+   it an order: gather, craft, trade, recruit, study, tend, host, patrol or train. Orders stand until
+   changed. Enlarge a facility by building more: another tile or room next to it.
+5. **Let time pass.** The Dungeon Master advances the days (Time tab): +1, +7, to the next turn, or
+   any number. A day is a GlassBox tick; every turn (10 days, or as the DM sets it) ends with
+   storage, loyalty, rumours, maybe an event, and the turn's log.
+6. **Defend it.** Hire defenders (SRD creatures: Guards, Scouts, Warrior Veterans, Knights, a Guard
+   Captain, Priest Acolytes, Mastiffs), raise walls and towers. An attack is a plain sum, written out
+   in the log: the raiders' threat (SRD XP ÷ 25) against the defence (defenders, fortifications,
+   villagers, allies), a d6 of fortune, and the ratio decides: routed, held, breached or sacked.
+
+What the bastion makes goes to its stores: coin, food, timber, stone, iron, cloth, herbs, gems,
+relics; arms, armour, potions, scrolls and mounts that characters can take at SRD prices;
+information (lore, rumours for the DM, foretold events) and allies (favours, called in when the
+bastion is attacked). **Renown** is how far its name has spread.
+
+### Presets and switches
+
+**Hearth** (gentle: no attacks, few troubles, a generous start), **Keep** (standard) and **Siege**
+(dangerous: events every turn, frequent and stronger raids, a war chest to build walls with). Then
+every switch on its own: events, attacks, upkeep and wages, food, staff loyalty, seasons,
+construction time, costs of land and digging (off: a sandbox), the DM approving players' orders,
+and party play. The DM can also set the days in a turn and the surroundings (how dangerous the
+wilds are, how rich the village, how hungry the market).
+
+## Playing alongside a campaign
+
+* **By in-game days.** The DM lets days pass when they pass in the campaign ("7 days pass"); the
+  bastion resolves every turn that falls within them, and keeps a log of turns.
+* **Shared with the party.** Menu › Presets and switches › Party play, then the Party tab: add the
+  characters, each with their own facilities. *Open an online room* makes the DM's browser the
+  authority; players join with the code or the invite link (`?join=CODE`), choose their character,
+  and build and order their own facilities; the DM lets time pass, answers or approves, and can stage
+  events and attacks. Rooms run on the Lilienstern game server's realtime rooms
+  (`wss://lilienstern.fantasymaps.org/rt`, or `?server=` for another), which keep a room for a day
+  at most. **The bastion lives in the saves**: every browser saves after every change; the DM can
+  open a new room from their save at any time and everyone catches up from it; a player whose copy
+  is newer can offer it to the DM, who may adopt it. Every client applies the same commands in the
+  same order and checks a fingerprint after each, asking the DM for a fresh copy if it ever differs.
+* **On paper.** Menu › Print the bastion sheet: one page with pictures of both levels, the
+  facilities, hirelings, stores, defenders and defence, what waits, the rules and the attribution,
+  then the turn log. It is laid out for black and white; the browser's print saves it as a PDF.
+
+Saves can be exported to a file and imported (menu); a bastion running imported rules carries them
+in its save.
+
+## Development
+
+Plain HTML, CSS and JavaScript modules; no build step, no runtime dependencies.
+
+```sh
+python3 -m http.server 8000                    # then open http://localhost:8000
+docker run --rm -u $(id -u):$(id -g) -v $PWD:/w -w /w node:22-slim npm test
+docker run --rm -v $PWD:/w -w /w node:22-slim node tools/balance.mjs --seeds 10 --turns 72
+sh tools/vendor.sh                             # refresh the copied code and models
+```
+
+| Path | What |
+|---|---|
+| `rules/srd52-lite/`, `rules/openbastion/` | the two shipped GlassBox packages (setting and bastion) |
+| `rules/schema/package.schema.json` | the JSON Schema of manifests and catalogues |
+| `js/package.js` | loads, checks and compiles packages (with presets, switches and parameters) |
+| `js/script.js` | the bastion scripts (`.bst`): events, decisions, attacks, outcomes, rumours |
+| `js/engine.js` | the bastion: commands, days (GlassBox ticks), turns, events, attacks, fingerprints; pure and seeded |
+| `js/places.js` | the two maps (replayed with OpenDorf's and OpenDelve's rules) and the graph of places |
+| `js/party.js` | online play: the DM's authority over a realtime room, snapshots, proposals and commits; a mock room for tests |
+| `js/saves.js`, `js/sheet.js`, `js/text.js`, `js/i18n.js` | saves, the printable sheet, log sentences, English and Italian |
+| `js/views.js`, `js/main.js` | the two three.js views and the page |
+| `js/dorf/`, `js/delve/` | copied from OpenDorf and OpenDelve (`tools/vendor.sh`) |
+| `js/glassbox/` | GlassBox's JavaScript port, its TOML reader and parameters, as OpenStrata carries them |
+| `js/realtime.js` | Lilienstern's realtime client |
+| `tests/glassbox/`, `tools/glassbox-conformance/` | GlassBox's conformance scenarios, and the runner that checks them against the crate |
+| `tools/balance.mjs` | bots run bastions for months at each preset and report coin, goods, events and losses |
+
+Tests (`npm test`): the rules packages and a broken custom one (schema, GlassBox and script errors
+with file and line, missing requirements, clashes); days and turns; orders and production; costs,
+switches, enlarging, digging; permissions; replaying a history; events and attacks from the seed
+and the plain sum of an attack; questions and their defaults; saves and export; online play over a
+mock room (a DM and two players, forged commits ignored, a late joiner, approval, a room reopened
+from a save); the printable sheet in both languages; a bastion inside a host world; and GlassBox's
+conformance against the crate.
+
+## Credits
+
+* Code: GPL-3.0-or-later. Copied from OpenDorf and OpenDelve (Marco Montanari, GPL-3.0-or-later),
+  GlassBox's port from OpenStrata (by way of OpenColumns, GPL-3.0-or-later), the realtime client from
+  Lilienstern (GPL-3.0-or-later); each copied file says where it came from.
+* SRD material: see below.
+* 3D models: KayKit Medieval Hexagon Pack, KayKit Dungeon Pack and KayKit Resource Bits by
+  [Kay Lousberg](https://www.kaylousberg.com), CC0; Modular Dungeon Kit, Modular Cave Kit, Mini
+  Dungeon, Graveyard Kit, Nature Kit, Hexagon Kit, Pirate Kit, Survival Kit, Train Kit and Tower
+  Defense Kit by [Kenney](https://kenney.nl), CC0 (licences in each folder of `models/`); Ultimate
+  Modular Ruins Pack by [Quaternius](https://quaternius.com), CC0. KayKit's `banner_*` models are
+  renamed `pennant_*`.
+* [three.js](https://threejs.org), MIT (`vendor/three-LICENSE.txt`); openachievements, MIT or
+  Apache-2.0; fonts Cinzel and Fredoka (OFL).
+
+### SRD 5.2.1
+
+This work includes material from the System Reference Document 5.2.1 (“SRD 5.2.1”) by Wizards of
+the Coast LLC, available at https://www.dndbeyond.com/srd. The SRD 5.2.1 is licensed under the
+Creative Commons Attribution 4.0 International License, available at
+https://creativecommons.org/licenses/by/4.0/legalcode.
+
+OpenBastion is compatible with fifth edition.
+
+## Publishing
+
+Pages (`.github/workflows/pages.yml`), Wavedash (`wavedash.toml`, `game_id` to be set, and
+`tools/wavedash.sh`) and itch.io (`tools/itch.sh`), as in the other games: see OpenDorf's README for
+the steps. The store art and listing are in `store/`.
