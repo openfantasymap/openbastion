@@ -14,7 +14,20 @@ import { shippedPackages, schema } from './helpers.mjs';
 
 const set = await shippedSet();
 const C = ctxFor(set);
-const settle = () => new Promise((r) => setTimeout(r, 20));
+// Settle until every mock room has been quiet for a while (snapshots are compressed and
+// decompressed asynchronously, slower on CI runners than locally), at most about 3 s.
+const allHubs = [];
+const newHub = () => { const h = new MockHub(); allHubs.push(h); return h; };
+const seqs = () => allHubs.reduce((n, h) => n + [...h.rooms.values()].reduce((m, r) => m + r.seq, 0), 0);
+const settle = async () => {
+  let last = -1; let still = 0;
+  for (let i = 0; i < 150 && still < 4; i++) {
+    await new Promise((r) => setTimeout(r, 20));
+    const s = seqs();
+    still = s === last ? still + 1 : 0;
+    last = s;
+  }
+};
 
 async function table(hub, dmState, { approve = false } = {}) {
   const peers = {};
@@ -46,7 +59,7 @@ function bastion() {
 }
 
 test('a DM and two players: proposals, commits, days, the same fingerprint everywhere', async () => {
-  const hub = new MockHub();
+  const hub = newHub();
   const { seat, code, dm } = await table(hub, bastion());
   const kara = await seat('kara', 'player', 'c1');
   const odo = await seat('odo', 'player', 'c2');
@@ -84,7 +97,7 @@ test('a DM and two players: proposals, commits, days, the same fingerprint every
 });
 
 test('only the DM\'s commits count: a forged commit from a player changes nothing', async () => {
-  const hub = new MockHub();
+  const hub = newHub();
   const { seat, code, dm } = await table(hub, bastion());
   const kara = await seat('kara', 'player', 'c1');
   const odo = await seat('odo', 'player', 'c2');
@@ -102,7 +115,7 @@ test('only the DM\'s commits count: a forged commit from a player changes nothin
 });
 
 test('a late joiner catches up from the room\'s events, and a wrong copy is resynced', async () => {
-  const hub = new MockHub();
+  const hub = newHub();
   const { seat, code, dm } = await table(hub, bastion());
   dm.party.request({ op: 'recruit', kind: 'guard' });
   dm.party.request({ op: 'advance', days: 30 });
@@ -121,7 +134,7 @@ test('a late joiner catches up from the room\'s events, and a wrong copy is resy
 });
 
 test('with approval on, a player\'s order waits for the DM, who accepts or refuses', async () => {
-  const hub = new MockHub();
+  const hub = newHub();
   const { seat, code, dm } = await table(hub, bastion(), { approve: true });
   const kara = await seat('kara', 'player', 'c1');
   await kara.rt.join(code); kara.party.hello();
@@ -140,7 +153,7 @@ test('with approval on, a player\'s order waits for the DM, who accepts or refus
 });
 
 test('the room ends, the campaign goes on: a new room opened from the DM\'s save', async () => {
-  const hub = new MockHub();
+  const hub = newHub();
   const { seat, code, dm } = await table(hub, bastion());
   const kara = await seat('kara', 'player', 'c1');
   await kara.rt.join(code); kara.party.hello();
@@ -148,7 +161,7 @@ test('the room ends, the campaign goes on: a new room opened from the DM\'s save
   await settle();
   const saved = JSON.parse(JSON.stringify(dm.state));
   // A day later the room is gone. The DM opens another from the save; Kara joins with her old copy.
-  const hub2 = new MockHub();
+  const hub2 = newHub();
   const again = await table(hub2, saved);
   const kara2 = await again.seat('kara', 'player', 'c1');
   kara2.state = structuredClone(kara.state);
@@ -164,7 +177,7 @@ test('a group\'s own rules in an online room: the DM\'s package goes to the play
   const base = await shippedPackages();
   forget();
   const first = createBastion(DC({ preset: 'standard', toggles: { party: true, buildtime: false } }), { seed: 'room', name: 'Bookhold', preset: 'standard', toggles: { party: true, buildtime: false }, characters: [{ id: 'c1', name: 'Ada' }, { id: 'c2', name: 'Bo' }] });
-  const hub = new MockHub();
+  const hub = newHub();
   const extra = { rules: { packages: [{ dir: pkg.dir, files: pkg.files }], private: true } };
   const boxes = {};
   async function seat(name, role, character) {
