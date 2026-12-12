@@ -74,4 +74,10 @@ rm -rf models
 mkdir models
 cp -r "$DORF/models/." models/
 cp -r "$DELVE/models/." models/
+# And a few more pieces of the KayKit Medieval Hexagon Pack (CC0) that neither game uses: the
+# catapult tower, a burnt-out building for damaged facilities, a weapon rack and an archery target.
+KAYKIT=${KAYKIT:-/srv/games/assets/KayKit_Medieval_Hexagon_Pack_1.0_FREE/KayKit_Medieval_Hexagon_Pack_1.0_FREE/Assets/gltf}
+for f in buildings/neutral/building_destroyed buildings/blue/building_tower_catapult_blue decoration/props/weaponrack decoration/props/target; do
+  cp "$KAYKIT/$f.gltf" "$KAYKIT/$f.bin" models/
+done
 echo "vendored OpenDorf $d, OpenDelve $e, OpenStrata $s, Lilienstern $l"

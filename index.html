@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>OpenBastion</title>
+<meta name="description" content="Build your D&D party's stronghold above and below ground, and run it between adventures: facilities, hirelings, orders, events and raids, turn by turn as the campaign's days pass.">
+<link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#2f3b2a">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="OpenBastion">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@700;900&family=Fredoka:wght@500;600;700&display=swap" rel="stylesheet">
+<script src="js/wavedash.js"></script>
+<script src="vendor/openachievements/openachievements.js"></script>
+<script>OpenAchievements.start({ manifest: 'achievements.json', wasm: 'vendor/openachievements/openachievements.wasm' });</script>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<canvas id="cAbove" class="scene"></canvas>
+<canvas id="cBelow" class="scene" hidden></canvas>
+
+<div id="loading"><div class="title">OpenBastion</div><div class="bar"><i id="loadbar"></i></div><p id="loadmsg"></p></div>
+
+<div id="hud" hidden>
+  <div id="labels"></div>
+  <header id="bar">
+    <div id="who">
+      <b id="bName"></b>
+      <span id="bWhen"></span>
+    </div>
+    <div id="barButtons">
+      <button class="icon" id="bCenter" aria-label="Center the view" title="Center the view (C)"><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="6.5"/><path d="M12 1.5v6M12 16.5v6M1.5 12h6M16.5 12h6"/></svg></button>
+      <button class="icon" id="bAch" aria-label="Achievements" title="Achievements"><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3.5h10v5.5a5 5 0 0 1-10 0z"/><path d="M7 5.5H3.5v1.2a3.8 3.8 0 0 0 4.1 3.8M17 5.5h3.5v1.2a3.8 3.8 0 0 1-4.1 3.8M12 14v4.5M8 20.5h8"/></svg></button>
+      <button class="icon" id="bHelp" aria-label="How to play" title="How to play">?</button>
+      <button class="icon" id="bMenu" aria-label="Menu" title="Menu">☰</button>
+    </div>
+  </header>
+  <div id="stores"></div>
+  <button id="bView" class="viewswitch"></button>
+  <aside id="guide"></aside>
+  <div id="tip" hidden></div>
+
+  <section id="dock">
+    <nav id="tabs" role="tablist"></nav>
+    <div id="panel"></div>
+  </section>
+
+  <section id="card" class="sheet-card" hidden></section>
+  <div id="toasts"></div>
+</div>
+
+<div id="modal" class="overlay" hidden><div class="dialog" role="dialog" aria-modal="true"><button class="close" id="bModalClose" aria-label="Close">✕</button><div id="modalBody"></div></div></div>
+
+<div id="print" aria-hidden="true"></div>
+
+<script type="importmap">{ "imports": { "three": "./vendor/three.module.min.js" } }</script>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>

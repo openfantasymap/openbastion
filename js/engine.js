@@ -440,6 +440,34 @@ export function storageCap(state, ctx) {
   return (ctx.engine.storage_base ?? 150) + a * (ctx.engine.storage_per_area ?? 100);
 }
 
+/**
+ * What the land round a place gives a map each day: the sum of what every land unit within reach
+ * emits there (amount / (1 + steps)). It is what a facility built there will find, before any day
+ * has passed: the map holds about this much at the end of a day, and twice it while the day's rules
+ * run (the map fades by half a day).
+ */
+export function landPreview(state, ctx, mapId, key) {
+  const mi = ctx.gb.map(mapId);
+  if (mi === null) return 0;
+  const g = buildGraph(state, { standalone: false, gate: gateOf(state) });
+  const p0 = g.index.get(key);
+  if (p0 === undefined) return 0;
+  const emit = new Map();
+  for (const r of ctx.gb.unitRules) for (const mo of r.body.mapOut) if (mo.map === mi) for (const u of r.units) { if (!emit.has(u)) emit.set(u, []); emit.get(u).push(mo); }
+  const dist = new Map(around(g.graph, p0, 3));
+  let total = 0;
+  for (const t of Object.values(g.above.tiles)) {
+    const d = dist.get(g.index.get(aKey(t.q, t.r)));
+    if (d === undefined) continue;
+    const words = tileWords(t);
+    for (const land of ctx.cat.lands) {
+      if (!land.tiles.some((w) => words.includes(w))) continue;
+      for (const mo of emit.get(ctx.gb.unit(land.unit)) || []) if (d <= mo.radius) total += mo.amount / (1 + d);
+    }
+  }
+  return total;
+}
+
 /** A map's value at a place. */
 export const mapAt = (state, map, key) => state.maps[map]?.[key] || 0;
 

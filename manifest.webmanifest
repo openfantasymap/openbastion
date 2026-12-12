@@ -1,0 +1,18 @@
+{
+  "id": "./",
+  "name": "OpenBastion",
+  "short_name": "OpenBastion",
+  "description": "Build your D&D party's stronghold above and below ground, and run it between adventures, turn by turn as the campaign's days pass.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#2f3b2a",
+  "theme_color": "#2f3b2a",
+  "categories": ["games", "strategy", "utilities"],
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

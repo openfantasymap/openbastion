@@ -69,7 +69,9 @@ export class Party {
   /** The DM, once the room is open: says who the DM is and sends the bastion. */
   async open() {
     if (!this.isDM) return;
-    await this.rt.setMeta({ ...(this.rt.meta || {}), dm: this.rt.you, bastion: this.getState().id, name: this.getState().name });
+    const meta = { ...(this.rt.meta || {}), dm: this.rt.you, bastion: this.getState().id, name: this.getState().name };
+    await this.rt.setMeta(meta);
+    this.rt.meta = meta;
     await this.sendSnap('snap');
   }
 

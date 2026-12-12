@@ -13,14 +13,15 @@ export function sheetHTML(state, ctx, { images = {}, turns = 12 } = {}) {
   const facs = Object.values(state.facilities).sort((a, b) => Number(a.id.slice(1)) - Number(b.id.slice(1)));
   const def = defenseOf(state, ctx, 'wilds');
   const deep = defenseOf(state, ctx, 'deep');
-  const stores = Object.values(ctx.cat.resources).filter((r) => r.scope === 'global' && !r.id.includes('Switch') && !r.id.startsWith('Labour'));
+  // The stores the bastion has (coin and food always).
+  const stores = Object.values(ctx.cat.resources).filter((r) => r.scope === 'global' && !r.id.includes('Switch') && !r.id.startsWith('Labour') && ((state.stores[r.id] || 0) >= 0.05 || r.id === 'Coin' || r.id === 'Bastion.Food'));
   const people = Object.values(state.staff);
   const wages = people.reduce((a, s) => a + (s.role === 'skilled' ? Number(ctx.params.srd_wage_skilled || 0) : Number(ctx.params.srd_wage_untrained || 0)), 0);
   const byKind = {};
   for (const d of Object.values(state.defenders)) byKind[d.kind] = (byKind[d.kind] || 0) + 1;
   const original = ctx.packages.every((p) => p.origin === 'shipped');
   const rows = (list) => list.join('');
-  const map = (src, label) => `<figure class="sh-map">${src ? `<img src="${src}" alt="${esc(label)}">` : `<div class="sh-noimg">${esc(label)}</div>`}<figcaption>${esc(label)}</figcaption></figure>`;
+  const map = (src, label, cls) => `<figure class="sh-map ${cls}">${src ? `<img src="${src}" alt="${esc(label)}">` : `<div class="sh-noimg">${esc(label)}</div>`}<figcaption>${esc(label)}</figcaption></figure>`;
   const status = (f) => (f.status === 'building' || f.status === 'repairing' ? t(`status_${f.status}`, { n: f.left }) : t(`status_${f.status}`));
   const log = state.log.slice(-turns).reverse();
   return `<article class="sheet" lang="${getLang()}">
@@ -33,7 +34,7 @@ export function sheetHTML(state, ctx, { images = {}, turns = 12 } = {}) {
       </div>
       <div class="sh-score"><b>${num(state.stores['Bastion.Renown'] || 0)}</b><span>${t('renown')}</span></div>
     </header>
-    <div class="sh-maps">${map(images.above, t('above'))}${map(images.below, t('below'))}</div>
+    <div class="sh-maps">${map(images.above, t('above'), 'above')}${map(images.below, t('below'), 'below')}</div>
     <div class="sh-cols">
       <section>
         <h2>${L('Facilities', 'Strutture')} (${facs.length})</h2>

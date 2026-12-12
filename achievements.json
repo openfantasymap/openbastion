@@ -1,0 +1,28 @@
+{
+  "game": "openbastion",
+  "stats": [
+    { "id": "facilities_built", "name": "Facilities standing in one bastion", "kind": "best" },
+    { "id": "pieces_dug", "name": "Pieces dug below one bastion", "kind": "best" },
+    { "id": "turns_passed", "name": "Turns run in one bastion", "kind": "best" },
+    { "id": "attacks_repelled", "name": "Attacks routed or held by one bastion", "kind": "best" },
+    { "id": "best_renown", "name": "Best renown of a bastion", "kind": "best" }
+  ],
+  "achievements": [
+    { "id": "FOUNDED", "title": "Foundation Stone", "description": "Found a bastion." },
+    { "id": "FIRST_FACILITY", "title": "Put to Work", "description": "Have a facility standing besides the keep.", "stat": "facilities_built", "threshold": 1 },
+    { "id": "TEN_FACILITIES", "title": "A Proper Stronghold", "description": "Have 10 facilities standing besides the keep.", "stat": "facilities_built", "threshold": 10 },
+    { "id": "DELVER", "title": "Cellars Deep", "description": "Dig 10 pieces below one bastion.", "stat": "pieces_dug", "threshold": 10 },
+    { "id": "FIRST_TURN", "title": "Time Passes", "description": "Run a bastion turn.", "stat": "turns_passed", "threshold": 1 },
+    { "id": "A_YEAR", "title": "A Year and a Day", "description": "Run 36 turns in one bastion.", "stat": "turns_passed", "threshold": 36 },
+    { "id": "HELD_THE_LINE", "title": "Held the Line", "description": "Rout or hold off an attack.", "stat": "attacks_repelled", "threshold": 1 },
+    { "id": "UNBROKEN", "title": "Unbroken", "description": "Rout or hold off 10 attacks in one bastion.", "stat": "attacks_repelled", "threshold": 10 },
+    { "id": "KNOWN_NAME", "title": "A Known Name", "description": "Reach 25 renown.", "stat": "best_renown", "threshold": 25 },
+    { "id": "LEGEND", "title": "Legend of the Realm", "description": "Reach 100 renown.", "stat": "best_renown", "threshold": 100 },
+    { "id": "VAULT", "title": "Under Lock and Key", "description": "Build a vault." },
+    { "id": "WALLS", "title": "Behind the Walls", "description": "Raise walls." },
+    { "id": "FEAST", "title": "A Feast for Allies", "description": "Hold feasts in a feasting hall." },
+    { "id": "SHEET", "title": "On Paper", "description": "Print the bastion sheet.", "secret": true },
+    { "id": "TOGETHER", "title": "The Whole Party", "description": "Open or join an online room.", "secret": true },
+    { "id": "HOUSE_RULES", "title": "House Rules", "description": "Load your own rules package.", "secret": true }
+  ]
+}
