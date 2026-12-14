@@ -58,9 +58,28 @@ such rules and ships none of anyone's content:
   game ships the parser only, never any book's content or layout: the only layouts included are
   generic ones for the invented examples. The paste box can be switched off (step 1, Settings);
   the forms are always there.
+* **Extract with a language model (optional, your own OpenRouter account):** for messy layouts,
+  scans and rules written as prose, the paste box can also have the text read by a language model,
+  **through your own [OpenRouter](https://openrouter.ai) account** and never through any server of
+  OpenBastion's: no relay, no key of ours. It is off every time the paste box opens; turning it on
+  shows, the first time, what it means (the pasted text goes to OpenRouter and to the provider of
+  the model you choose, under your account and their terms; you are responsible for what you
+  send), and a short reminder every time. You sign in with OpenRouter (OAuth PKCE, in a popup; the
+  key stays in the tab's memory only, never in your rules, saves, exports or files), choose a
+  model, and see what will be sent and an estimated cost from OpenRouter's price list (above a few
+  cents, or at an unknown price, you tick a box to confirm). A long paste is cut into parts at the
+  facilities' edges (at most 120,000 characters), with progress and Cancel. The model answers in
+  the editor's own fields (a JSON Schema, with structured outputs where the model has them), marks
+  what it is unsure of, and every answer is checked: a bad one is asked again once, then the reader
+  on this device is used for that part. The model's reading goes to the same review, with a "?" on
+  every field it was unsure of, did not find in the text, or read differently from the reader on
+  this device, and both readings side by side to pick from. No credit, rate limits, timeouts or a
+  revoked key stop it with a way back to the reader on this device. Settings can hide the option
+  altogether.
 * **Privacy:** what you type or paste is your group's own, from your own book, for private use.
-  It is read in your browser, never sent anywhere, and stays there (IndexedDB, with automatic
-  backups); your layouts too. Do not publish it.
+  It is read in your browser and stays there (IndexedDB, with automatic backups); your layouts
+  too. Pasted text is never sent anywhere **unless you choose to extract it with your own
+  OpenRouter account**, for that paste. Do not publish it.
 * **Sharing with your group:** export the package file and send it to your group only; or open
   an online room: the DM's rules go to that room's players, read only. A save remembers its rules
   by id and hash and asks for them if they are missing, never playing on with others.
@@ -153,6 +172,7 @@ sh tools/vendor.sh                             # refresh the copied code and mod
 | `js/saves.js`, `js/sheet.js`, `js/text.js`, `js/i18n.js` | saves (and the rules they need), the printable sheet, log sentences, English and Italian |
 | `js/book.js`, `js/editor.js`, `js/library.js` | bring your own book: the editor's model and the package it writes, the editor, the rules library in IndexedDB |
 | `js/paste.js`, `js/pastebox.js` | paste from your book: the general parser (cleanup, labels, dice and ranges, tables, layouts learned from the paste) and the paste box (split, labels, review, undo) |
+| `js/extract.js`, `js/openrouter.js`, `openrouter-callback.html` | the optional language-model reading through the user's own OpenRouter account: parts, instructions and schema, checks, the two readings; the OpenRouter client (PKCE sign-in, key in memory) and its callback page, from OpenColumns |
 | `js/views.js`, `js/main.js` | the two three.js views and the page |
 | `js/dorf/`, `js/delve/` | copied from OpenDorf and OpenDelve (`tools/vendor.sh`) |
 | `js/glassbox/` | GlassBox's JavaScript port, its TOML reader and parameters, as OpenStrata carries them |
@@ -173,7 +193,12 @@ library and its backups; pasting from a book in six invented layouts ("Label: va
 and bullets, a PDF extract with columns, page headers and broken words, OCR noise, tables with
 tabs, pipes and spaces, long dashes), splitting a batch, learning a layout and using it again,
 asking about a word once, a review that adds nothing until confirmed, undo, 60 facilities in well
-under a second, and that nothing pasted goes to the network; saves bound to their rules by hash, a group's rules in an online room;
+under a second, and that nothing pasted goes to the network; with the language-model option, against a mock of
+OpenRouter: the PKCE sign-in and the key kept out of saves, exports, storage and logs, what is sent,
+answers checked against the schema (asked again once, then the reader on this device), the two
+readings compared, a chapter cut into parts with progress and Cancel, the cost estimate and when to
+confirm it, no credit, rate limits, timeouts and a revoked key, and that the text then goes to
+OpenRouter only; saves bound to their rules by hash, a group's rules in an online room;
 and that the shipped rules and an old save go on exactly as before.
 
 ## Credits

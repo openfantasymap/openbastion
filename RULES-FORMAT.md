@@ -555,7 +555,8 @@ not write are kept as they are.
 ### Pasting from your own book
 
 On the facilities, event tables, sizes and level table steps, **📋 Paste from your book** reads
-text the group copies from its own copy (a PDF, an ebook, a scan's OCR) on the device
+text the group copies from its own copy (a PDF, an ebook, a scan's OCR) on the device, unless the
+user chooses to extract it with their own OpenRouter account (see below)
 (`js/paste.js`, a general parser with no knowledge of any book; `js/pastebox.js`, the box):
 
 * **Cleanup:** ligatures, soft hyphens, smart quotes and dashes (`01–40` is `01-40`), words
@@ -587,6 +588,57 @@ text the group copies from its own copy (a PDF, an ebook, a scan's OCR) on the d
   until "Add them to my rules", which shows what will change and the checks first; a facility
   with the same name as one already there replaces it (its id stays). The editor then offers
   "Undo the paste", which puts the rules back as they were.
+* **Privacy:** all of the above runs on the device; nothing pasted is sent anywhere, unless the
+  user chooses to extract it with their own OpenRouter account (below), for that paste.
+
+### Extracting with a language model (optional, the user's own OpenRouter account)
+
+The paste box can also have a paste read by a language model, **through the user's own
+OpenRouter account** (`js/extract.js`, `js/openrouter.js`, `openrouter-callback.html`). There is
+no relay and no key of the game's: the text goes from the browser to OpenRouter and the chosen
+model's provider only.
+
+* **Opt-in, each time:** the option ("Extract with a language model") is off whenever the paste box
+  opens. The first time it is turned on a notice says what it means (the pasted text goes to
+  OpenRouter and the model's provider, under the user's account and their terms; the user is
+  responsible for what they send); a short one is shown every time. A switch in step 1 (Settings,
+  "In this editor") hides the option altogether; without it the reader on the device works fully
+  offline.
+* **Sign-in:** OpenRouter's OAuth PKCE flow in a popup (a fresh verifier and state; the callback
+  page hands the code back to the opener, same origin only; the code and verifier are exchanged
+  for a key). The key stays in the tab's memory: never in localStorage, sessionStorage,
+  IndexedDB, the rules, a save, an export or the console. The key is labelled "OpenBastion: paste
+  from your book" with a prefilled $1 limit; it can be revoked on OpenRouter. The chosen model and
+  OpenRouter's public price list are kept in localStorage (no secret).
+* **What is sent:** the paste, cleaned on the device (the same cleanup as above), cut into parts at
+  the facilities' edges as the device splits them (at most 7,000 characters a part, 120,000 and 24
+  parts in all; a table by lines); for each part one request with our instructions (extract
+  faithfully, never invent: leave missing values null; list the fields you are unsure of), the
+  fields of the editor's model and, as hints, the labels and words of the user's layout. Nothing
+  of the group's rules, saves or anything else. Before sending, the box shows what will be sent,
+  where, the model, and the estimated cost from OpenRouter's price list (`prompt` and `completion`
+  per token, the instructions and text at about 3.6 characters a token); above 5 cents, or at an
+  unknown price, the user ticks a box to confirm it. Progress is shown and Cancel stops sending
+  (a part already sent cannot be called back).
+* **The answer:** a JSON object per kind of paste (`facilities`, `events`, `levels`, `sizes`),
+  asked for with `response_format: { type: "json_schema", json_schema: { strict: true, ... } }`
+  and `provider.require_parameters` when the model supports structured outputs, else by the schema
+  in the instructions (a code fence or words around the JSON are tolerated). Every answer is
+  checked against the schema and for sense (ranges in order, no negative numbers, levels up to
+  30); a bad one is asked again once, then the device's reading is used for that part.
+  Facilities: `{ name, category, level, size, space, hirelings, cost, days, source, notes,
+  orders: [{ kind, days, outcomes: [{ name, makes: [{ good, amount }], cost, days, roll, dc,
+  unsure }] }], unsure }`; event rows `{ min, max, label, text, coin_gain, coin_loss, attack,
+  damage, unsure }`; the level table `{ categories, rows: [{ level, counts }] }`; sizes `{ name,
+  space, build_cost, build_days, enlarge_cost, enlarge_days, unsure }`.
+* **Review:** the same review step as a paste read on the device. A field is marked "?" when the
+  model said it was unsure, when the value is not in the text (a number or a name the text does
+  not show), or when the device's reader read it differently; then both readings are shown and the
+  user picks one. A facility only the device found is listed, left out unless put back. Nothing is
+  added until confirmed, and the paste can be undone.
+* **Errors:** no credit (402), a rate limit (429: waits as asked and tries once more), a timeout
+  (tried once more, then the device's reading for that part) and a revoked key (401: signed out)
+  each say what happened, with a way back to the reader on the device; every dialog can be closed.
 
 ## Layers: a bastion package on a setting package
 

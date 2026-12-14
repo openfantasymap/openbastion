@@ -12,7 +12,9 @@
 //
 // "Paste from your book" (js/pastebox.js, js/paste.js) is an optional way in: on the facilities,
 // event tables, sizes and level table steps, text copied from the group's own book is read on the
-// device, reviewed, and only then added; a whole paste can be undone.
+// device, reviewed, and only then added; a whole paste can be undone. Optionally, for one paste
+// at a time, the user can have it extracted by a language model through their own OpenRouter
+// account (js/extract.js, js/openrouter.js); a switch in the settings hides that option.
 import {
   blankModel, blankCategory, blankSize, blankLevel, blankKind, blankGood, blankFacility, blankOrder, blankOutcome, blankTable, blankRow, blankDefender,
   ensureIds, duplicateFacility, toPackage, fromPackage, checkModel, rulesFile, readRulesFile, trialRun, SUGGESTED_VERBS, NOTICE, DEFAULTS,
@@ -22,7 +24,7 @@ import { apply, facDef, turnDays, CommandError } from './engine.js';
 import { lineText } from './text.js';
 import { getLang, setLang, LANGS } from './i18n.js';
 import { forget } from './places.js';
-import { openPasteBox, pasteOn, setPasteOn } from './pastebox.js';
+import { openPasteBox, pasteOn, setPasteOn, llmOffered, setLlmOffered } from './pastebox.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
@@ -33,7 +35,7 @@ const W = {
   en: {
     title: 'Rules editor', subtitle: 'Bring your own book', close: 'Close the editor', help: 'Help', saved: 'Saved in this browser {time}', saving: 'Saving…', notSaved: 'Not saved: {why}', readOnly: 'Read only: these are the rules of the Dungeon Master’s room.',
     purpose: 'Type your group’s bastion rules in from your own book, then play with them. Follow the numbered steps; “+ New facility” is under step 7, and “📋 Paste from your book” there fills the forms from text you copy from your own PDF or ebook. Everything is saved in this browser as you type.',
-    privacy: 'Private: what you type is your group’s own, from your own book, for your private use. It stays in this browser; share it only within your group. Do not publish it.',
+    privacy: 'Private: what you type is your group’s own, from your own book, for your private use. It stays in this browser, and what you paste is read on this device unless you choose to extract it with your own OpenRouter account; share it only within your group. Do not publish it.',
     next: 'Next step →', prev: '← Back', problems: 'Problems', noProblems: 'No problems: these rules can be used.', warnings: 'notes', show: 'Show', go: 'Go there',
     steps: { settings: 'Book & settings', categories: 'Categories', sizes: 'Sizes', levels: 'Level table', orders: 'Order kinds', goods: 'Goods', facilities: 'Facilities', events: 'Event tables', attacks: 'Defenders & attacks', try: 'Try it', share: 'Use & share with your group', advanced: 'Advanced' },
     helps: {
@@ -77,12 +79,13 @@ const W = {
     lang: 'Language', oneOrder: '1 order', nOrders: '{n} orders', outDays: 'Days (empty: the order’s)',
     paste: 'Paste from your book', pasteWhy: { facilities: 'Copy facilities from your own PDF or ebook and paste them: the forms fill in, you check them.', events: 'Copy an event table from your own PDF or ebook and paste it.', sizes: 'Copy the sizes (a table) from your own book and paste them.', levels: 'Copy the level table from your own book and paste it.' },
     pasteSwitch: 'Offer “Paste from your book” in the editor', editorSwitches: 'In this editor (this browser only)',
+    llmSwitch: 'Offer “Extract with a language model” in the paste box (optional, off each time until you turn it on; it sends the pasted text to OpenRouter under your own account)',
     pasted: 'Added from your paste: {what}.', undoPaste: 'Undo the paste', undoPasteNote: 'puts the rules back as they were before it', dismiss: 'Hide', pastedFac: '{n} facilities', pastedUpd: '{n} replaced', pastedTable: 'an event table', pastedLevels: '{n} level rows', pastedSizes: '{n} sizes', undone: 'The paste was undone: the rules are as they were before it.',
   },
   it: {
     title: 'Editor delle regole', subtitle: 'Porta il tuo manuale', close: 'Chiudi l’editor', help: 'Aiuto', saved: 'Salvato in questo browser {time}', saving: 'Salvataggio…', notSaved: 'Non salvato: {why}', readOnly: 'Sola lettura: sono le regole della stanza del Master.',
     purpose: 'Inserite le regole del bastione del vostro gruppo dal vostro manuale, poi giocateci. Seguite i passi numerati; “+ Nuova struttura” è al passo 7, e lì “📋 Incolla dal tuo manuale” riempie i moduli dal testo che copiate dal vostro PDF o ebook. Tutto si salva in questo browser mentre scrivete.',
-    privacy: 'Privato: ciò che inserite è del vostro gruppo, dal vostro manuale, per uso privato. Resta in questo browser; condividetelo solo nel gruppo. Non pubblicatelo.',
+    privacy: 'Privato: ciò che inserite è del vostro gruppo, dal vostro manuale, per uso privato. Resta in questo browser, e ciò che incollate si legge su questo dispositivo a meno che scegliate di estrarlo col vostro account OpenRouter; condividetelo solo nel gruppo. Non pubblicatelo.',
     next: 'Passo successivo →', prev: '← Indietro', problems: 'Problemi', noProblems: 'Nessun problema: queste regole si possono usare.', warnings: 'note', show: 'Mostra', go: 'Vai',
     steps: { settings: 'Manuale e impostazioni', categories: 'Categorie', sizes: 'Dimensioni', levels: 'Tabella dei livelli', orders: 'Tipi di ordine', goods: 'Beni', facilities: 'Strutture', events: 'Tabelle degli eventi', attacks: 'Difensori e attacchi', try: 'Prova', share: 'Usa e condividi nel gruppo', advanced: 'Avanzate' },
     helps: {
@@ -126,6 +129,7 @@ const W = {
     lang: 'Lingua', oneOrder: '1 ordine', nOrders: '{n} ordini', outDays: 'Giorni (vuoto: quelli dell’ordine)',
     paste: 'Incolla dal tuo manuale', pasteWhy: { facilities: 'Copiate le strutture dal vostro PDF o ebook e incollatele: i moduli si riempiono, voi li controllate.', events: 'Copiate una tabella degli eventi dal vostro PDF o ebook e incollatela.', sizes: 'Copiate le dimensioni (una tabella) dal vostro manuale e incollatele.', levels: 'Copiate la tabella dei livelli dal vostro manuale e incollatela.' },
     pasteSwitch: 'Offri “Incolla dal tuo manuale” nell’editor', editorSwitches: 'In questo editor (solo questo browser)',
+    llmSwitch: 'Offri “Estrai con un modello linguistico” nel riquadro dell’incolla (facoltativo, spento ogni volta finché non lo accendete; manda il testo incollato a OpenRouter col vostro account)',
     pasted: 'Aggiunto dall’incolla: {what}.', undoPaste: 'Annulla l’incolla', undoPasteNote: 'rimette le regole com’erano prima', dismiss: 'Nascondi', pastedFac: '{n} strutture', pastedUpd: '{n} sostituite', pastedTable: 'una tabella degli eventi', pastedLevels: '{n} righe dei livelli', pastedSizes: '{n} dimensioni', undone: 'Incolla annullato: le regole sono com’erano prima.',
   },
 };
@@ -262,6 +266,7 @@ class Editor {
     const t = e.target;
     if (t.id === 'edSearch') { this.search = t.value; this.renderFacilityList(); return; }
     if (t.id === 'edPasteOn') { if (isChange) { setPasteOn(t.checked); } return; }
+    if (t.id === 'edLlmOn') { if (isChange) { setLlmOffered(t.checked); } return; }
     if (t.dataset.lang && isChange) return;
     const path = t.dataset.path;
     if (!path || this.readOnly) return;
@@ -591,7 +596,7 @@ class Editor {
     </div>
     <h4>${esc(T('switches'))}</h4>
     <div class="ed-checks">${this.check_('settings.use.gates', T('useGates'))}${this.check_('settings.use.events', T('useEvents'))}${this.check_('settings.use.attacks', T('useAttacks'))}</div>
-    ${this.readOnly ? '' : `<h4>${esc(T('editorSwitches'))}</h4><div class="ed-checks"><label class="ed-c"><input type="checkbox" id="edPasteOn" ${pasteOn() ? 'checked' : ''}> ${esc(T('pasteSwitch'))}</label></div>`}
+    ${this.readOnly ? '' : `<h4>${esc(T('editorSwitches'))}</h4><div class="ed-checks"><label class="ed-c"><input type="checkbox" id="edPasteOn" ${pasteOn() ? 'checked' : ''}> ${esc(T('pasteSwitch'))}</label><label class="ed-c"><input type="checkbox" id="edLlmOn" ${llmOffered() ? 'checked' : ''}> ${esc(T('llmSwitch'))}</label></div>`}
     <details><summary>${esc(T('landCosts'))}</summary><div class="ed-grid">
       ${this.input('settings.tile_cost', { label: T('tileCost'), type: 'number', attrs: 'min="0"' })}
       ${this.input('settings.village_cost', { label: T('villageCost'), type: 'number', attrs: 'min="0"' })}

@@ -382,13 +382,16 @@ test('speed: a chapter of 60 invented facilities is read in well under a second'
   assert.ok(performance.now() - t1 < 400);
 });
 
-test('privacy: nothing pasted goes to the network', async () => {
+test('privacy, the language-model option off: nothing pasted goes to the network', async () => {
   const calls = [];
   const saved = { fetch: globalThis.fetch, XMLHttpRequest: globalThis.XMLHttpRequest, WebSocket: globalThis.WebSocket, sendBeacon: globalThis.navigator?.sendBeacon };
   globalThis.fetch = (...a) => { calls.push(['fetch', a]); throw new Error('no network'); };
   globalThis.XMLHttpRequest = function XHR() { calls.push(['xhr']); };
   globalThis.WebSocket = function WS() { calls.push(['ws']); };
   try {
+    // The paste box's modules load without a word to anyone (the OpenRouter client is made only when the option is turned on).
+    await import('../js/extract.js');
+    await import('../js/openrouter.js');
     for (const text of [F.LABEL_VALUE, F.HEADING_BULLETS, F.pdfExtract(), F.OCR, F.batch(10)]) {
       const { s, drafts } = paste(blankModel(), text);
       acceptAll(s, drafts);
@@ -403,10 +406,64 @@ test('privacy: nothing pasted goes to the network', async () => {
   }
   assert.deepEqual(calls, []);
   // And the code itself has no way to: no network calls, no dynamic imports, no remote URLs.
-  for (const f of ['js/paste.js', 'js/pastebox.js']) {
-    const src = readFileSync(root + f, 'utf8').replace(/^\s*\/\/.*$/gm, '');
-    assert.doesNotMatch(src, /\bfetch\s*\(|XMLHttpRequest|WebSocket|sendBeacon|EventSource|(?<![\w.])import\s*\(|https?:\/\//, f);
+  const code = (f) => readFileSync(root + f, 'utf8').replace(/^\s*\/\/.*$/gm, '');
+  for (const f of ['js/paste.js', 'js/pastebox.js', 'js/extract.js']) {
+    assert.doesNotMatch(code(f), /\bfetch\s*\(|XMLHttpRequest|WebSocket|sendBeacon|EventSource|(?<![\w.])import\s*\(|https?:\/\//, f);
   }
+  // The paste box reaches OpenRouter only through its client, made in one place; the requests (the
+  // price list, the sign-in, the chat) start only from the option's own steps, and "Read it" goes
+  // to them only when the user has turned the option on.
+  const box = code('js/pastebox.js');
+  assert.equal(box.match(/createOpenRouter\(/g).length, 1);
+  // The method each match is in: the last method head ("  name(args) {" at two spaces) before it.
+  const heads = [...box.matchAll(/\n {2}(?:async )?(\w+)\([^)\n]*\) \{/g)].map((m) => ({ at: m.index, name: m[1] }));
+  const where = (re) => [...box.matchAll(re)].map((m) => heads.filter((h) => h.at < m.index).pop()?.name);
+  assert.deepEqual([...new Set(where(/\.models\(\)/g))], ['loadRouter']);
+  assert.deepEqual([...new Set(where(/\.connect\(/g))], ['do_signIn']);
+  assert.deepEqual([...new Set(where(/client: or/g))], ['do_send']);
+  assert.deepEqual([...new Set(where(/this\.loadRouter\(\)/g))].sort(), ['closeNotice', 'prepareSend', 'setLlm']);
+  assert.deepEqual([...new Set(where(/this\.prepareSend\(\)/g))], ['do_read']);
+  assert.match(box, /do_read\(\) \{[^\n]*if \(this\.llm && llmOffered\(\)\) this\.prepareSend\(\); else this\.read\(\);/);
+  assert.match(box, /this\.llm = false;/, 'off every time the box opens');
+  // The OpenRouter client talks to OpenRouter only.
+  const or = code('js/openrouter.js');
+  assert.deepEqual([...new Set(or.match(/https?:\/\/[^'"`\s),]*/g))], ['https://openrouter.ai']);
+  for (const m of or.matchAll(/\bfetch\s*\(([^,)]*)/g)) assert.match(m[1], /^`\$\{base\}\/api\/v1\//, m[0]);
+});
+
+test('privacy, the language-model option on: the text goes to OpenRouter only, never anywhere else', async () => {
+  const { mockOpenRouter, fakeWindow } = await import('./mock-openrouter.mjs');
+  const { createOpenRouter, MESSAGE } = await import('../js/openrouter.js');
+  const { extract, localReading } = await import('../js/extract.js');
+  const mock = mockOpenRouter();
+  mock.state.answer = (body) => ({ json: body.response_format.json_schema.name === 'openbastion_facilities' ? { facilities: [] } : body.response_format.json_schema.name === 'openbastion_events' ? { name: null, dice: null, rows: [], unsure: [] } : body.response_format.json_schema.name === 'openbastion_levels' ? { categories: [], rows: [] } : { rows: [] } });
+  const urls = [];
+  const saved = { fetch: globalThis.fetch, XMLHttpRequest: globalThis.XMLHttpRequest, WebSocket: globalThis.WebSocket };
+  globalThis.fetch = (u, init) => { urls.push(String(u)); return mock.fetch(u, init); };
+  globalThis.XMLHttpRequest = function XHR() { urls.push('xhr'); };
+  globalThis.WebSocket = function WS() { urls.push('ws'); };
+  try {
+    const win = fakeWindow();
+    const or = createOpenRouter({ win });
+    await or.models();
+    const done = or.connect({ redirect: false });
+    for (let i = 0; i < 200 && !win.popup?.url; i++) await new Promise((r) => setTimeout(r, 10));
+    const back = mock.signIn(win.popup.url);
+    win.post({ type: MESSAGE, code: back.searchParams.get('code'), state: back.searchParams.get('state') });
+    await done;
+    for (const [text, kind] of [[F.LABEL_VALUE, 'auto'], [F.OCR, 'auto'], [F.batch(30), 'auto'], [F.EVENTS_TABS, 'events'], [F.LEVELS_PIPES, 'levels'], [F.SIZES_SPACES, 'sizes']]) {
+      const s = new PasteSession({ model: testModel() });
+      s.read(text, { kind });
+      localReading(s);
+      const { report } = await extract(s, { client: or, model: { id: 'anthropic/claude-haiku-5.5', structured: true } });
+      assert.equal(report.byModel, report.parts);
+    }
+  } finally {
+    Object.assign(globalThis, saved);
+  }
+  assert.ok(urls.length > 6);
+  assert.deepEqual(urls.filter((u) => !u.startsWith('https://openrouter.ai/')), []);
+  assert.deepEqual(mock.state.elsewhere, []);
 });
 
 test('layouts (label profiles) are the user\'s: kept in IndexedDB and in the package, exported, imported', async () => {

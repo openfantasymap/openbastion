@@ -465,6 +465,50 @@ tr.pb-unsure > td:first-child { box-shadow: 4px 0 0 #c89b1a inset; }
 .pb-keys { margin: 2px 0; }
 .pb-sum { margin: 6px 0; padding-left: 20px; }
 .pb-probs { font-size: .86rem; padding-left: 18px; }
+/* "Extract with a language model" (the user's own OpenRouter account): the switch, the notice, the send step, two readings */
+.pb-private.pb-net { border-left-color: #2f6f8f; background: #e4f0f4; }
+.pb-llm { margin: 8px 0; padding: 8px 12px; border: 1px solid var(--line); border-radius: 10px; background: #fbf6e8; max-width: 70em; }
+.pb-llm.on { border-color: #2f6f8f; background: #f1f7f8; }
+.pb-llm p { margin: 4px 0; }
+.pb-switch { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; font-size: 1rem; }
+.pb-switch input { width: 20px; height: 20px; margin: 0; accent-color: #2f6f8f; flex: none; }
+.pb-short { padding: 6px 10px; border-left: 4px solid #2f6f8f; background: #e4f0f4; border-radius: 6px; font-size: .88rem; }
+.pb-acct { align-items: center; }
+.pb-ok { color: var(--good); font-weight: 600; font-size: .9rem; }
+.pb-model { min-width: 16em; max-width: 30em; flex: 1 1 16em; }
+.pb-model small { color: #5b4a35; }
+.pb-scrim { position: absolute; inset: 0; z-index: 2; background: rgba(30, 24, 14, .55); display: grid; place-items: center; padding: 16px; overflow-y: auto; }
+.pb-dialog { position: relative; max-width: 40em; width: 100%; background: var(--paper); border-radius: 12px; border-top: 6px solid #2f6f8f; box-shadow: var(--shadow); padding: 14px 18px 10px; }
+.pb-dialog h3 { font-family: var(--title); margin: 2px 30px 8px 0; }
+.pb-points { margin: 0 0 8px; padding-left: 20px; line-height: 1.45; }
+.pb-points li { margin: 4px 0; }
+.pb-x { position: absolute; top: 8px; right: 8px; }
+.pb-plan { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 6px 14px; margin: 8px 0; max-width: 60em; align-items: baseline; }
+.pb-plan dt { font-weight: 700; color: var(--moss); font-size: .9rem; }
+.pb-plan dd { margin: 0; }
+.pb-cost { font-size: 1.05rem; }
+.pb-exact { margin: 6px 0; max-width: 60em; font-size: .88rem; }
+.pb-exact summary { cursor: pointer; color: var(--moss); }
+.pb-exact pre { white-space: pre-wrap; word-break: break-word; background: #fffdf6; border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; font-size: .78rem; max-height: 16em; overflow-y: auto; }
+.pb-confirm { display: flex; gap: 8px; align-items: center; margin: 8px 0; padding: 6px 10px; background: #fff3c4; border: 1px solid #c89b1a; border-radius: 8px; max-width: 50em; font-weight: 600; }
+.pb-confirm input { width: 18px; height: 18px; flex: none; }
+.pb-progress { width: min(100%, 30em); height: 14px; accent-color: #2f6f8f; }
+.pb-report { margin: 2px 0 8px; padding: 6px 10px; border-radius: 8px; background: #e4f0f4; font-size: .88rem; }
+.pb-report.warn { background: #fbeae6; }
+.pb-via { font-size: .8rem; font-weight: 600; border-radius: 9px; padding: 0 8px; }
+.pb-via-model { background: #dcebf0; color: #1f4f66; }
+.pb-via-here { background: #efe6cc; color: #5b4a35; }
+.pb-fld { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.ed-row > .pb-fld { flex: 1 1 10em; }
+.ed-row > .pb-fld.short { flex: 0 1 auto; max-width: 16em; }
+.ed-row > .pb-fld.grow { flex: 1 1 12em; }
+.pb-why { color: #8e6f22; font-size: .76rem; }
+.pb-two { display: flex; flex-wrap: wrap; align-items: center; gap: 3px 6px; font-size: .8rem; }
+.pb-two small { color: #5b4a35; }
+.pb-pick { font-size: .8rem; background: #fffdf6; }
+button.pb-pick.on, button.pb-pick.on:hover:not(:disabled) { background: #2f6f8f; border-color: #2f6f8f; color: #fff; }
+.pb-two-orders { margin: 2px 0 6px; }
+.pb-twos { display: flex; flex-direction: column; gap: 4px; margin: 6px 0; padding: 6px 8px; border: 1px dashed #c89b1a; border-radius: 8px; background: #fffaf0; }
 @media (max-width: 640px) {
   .pb-top { padding: 6px 10px; row-gap: 4px; }
   .pb-top h2 { font-size: 1rem; flex: 1 1 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -489,4 +533,10 @@ tr.pb-unsure > td:first-child { box-shadow: 4px 0 0 #c89b1a inset; }
   .pb-actions > button.primary { flex: 1 1 100%; }
   .pb-keys { display: none; }
   .pb-offer small { font-size: .76rem; }
+  .pb-plan { grid-template-columns: 1fr; gap: 2px; }
+  .pb-plan dd { margin-bottom: 6px; }
+  .pb-dialog { padding: 12px 12px 8px; }
+  .pb-points { font-size: .88rem; }
+  .pb-scrim { place-items: start center; }
+  .pb-llm { padding: 6px 8px; }
 }

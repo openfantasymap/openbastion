@@ -13,7 +13,9 @@
 //
 // Privacy: everything here runs on the device. No function in this module (or in the paste box,
 // js/pastebox.js) touches the network: no fetch, no XMLHttpRequest, no WebSocket, no beacon.
-// What is pasted ends up only in the group's private package, when the group confirms it.
+// What is pasted ends up only in the group's private package, when the group confirms it. The one
+// way out is the paste box's optional "Extract with a language model" (js/extract.js), which the
+// user turns on for a paste and which goes to their own OpenRouter account only (js/openrouter.js).
 //
 // Pure: no DOM, so the tests run it as the editor does.
 import { blankFacility, blankCategory, blankSize, blankKind, blankGood, blankOrder, blankOutcome, blankTable, blankRow, blankLevel, ensureIds } from './book.js';

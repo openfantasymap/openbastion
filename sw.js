@@ -5,7 +5,8 @@
 // Code and data are fetched from the network first, so a new deploy shows up on the next load,
 // and fall back to the cache when offline. Models, textures and sounds rarely change and are
 // served from the cache first. Other sites (Google Fonts, the Lilienstern game server, Badge
-// Collector, Wavedash) and non-GET requests are never touched.
+// Collector, Wavedash, OpenRouter for the paste box's optional language model) and non-GET
+// requests are never touched.
 // The page lists, once the game has loaded, every file it fetched before this worker took over
 // (js/install.js), and they are kept too: after one visit the whole game is here.
 
@@ -15,7 +16,7 @@ const CORE = [
   './', 'index.html', 'style.css', 'manifest.webmanifest', 'achievements.json',
   'js/main.js', 'js/views.js', 'js/engine.js', 'js/package.js', 'js/places.js', 'js/script.js', 'js/schema.js', 'js/dice.js',
   'js/party.js', 'js/saves.js', 'js/sheet.js', 'js/text.js', 'js/i18n.js', 'js/realtime.js', 'js/wavedash.js', 'js/install.js',
-  'js/book.js', 'js/editor.js', 'js/library.js', 'js/plan.js', 'js/paste.js', 'js/pastebox.js',
+  'js/book.js', 'js/editor.js', 'js/library.js', 'js/plan.js', 'js/paste.js', 'js/pastebox.js', 'js/extract.js', 'js/openrouter.js', 'openrouter-callback.html',
   'rules/templates/example/package.toml', 'rules/templates/example/params.toml', 'rules/templates/example/book.toml', 'rules/templates/example/book.gbx',
   'js/glassbox/glassbox.js', 'js/glassbox/toml.js', 'js/glassbox/params.js', 'js/glassbox/rng.js', 'js/glassbox/fingerprint.js',
   'js/dorf/tiles.js', 'js/dorf/rules.js', 'js/dorf/view.js', 'js/dorf/shore.js',
