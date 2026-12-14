@@ -9,6 +9,10 @@
 //
 // Nothing in the editor names any book's content: the help says what each field means, and the
 // "source/page" fields are for the group to say where in their own book a rule is.
+//
+// "Paste from your book" (js/pastebox.js, js/paste.js) is an optional way in: on the facilities,
+// event tables, sizes and level table steps, text copied from the group's own book is read on the
+// device, reviewed, and only then added; a whole paste can be undone.
 import {
   blankModel, blankCategory, blankSize, blankLevel, blankKind, blankGood, blankFacility, blankOrder, blankOutcome, blankTable, blankRow, blankDefender,
   ensureIds, duplicateFacility, toPackage, fromPackage, checkModel, rulesFile, readRulesFile, trialRun, SUGGESTED_VERBS, NOTICE, DEFAULTS,
@@ -18,6 +22,7 @@ import { apply, facDef, turnDays, CommandError } from './engine.js';
 import { lineText } from './text.js';
 import { getLang, setLang, LANGS } from './i18n.js';
 import { forget } from './places.js';
+import { openPasteBox, pasteOn, setPasteOn } from './pastebox.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
@@ -27,7 +32,7 @@ const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '
 const W = {
   en: {
     title: 'Rules editor', subtitle: 'Bring your own book', close: 'Close the editor', help: 'Help', saved: 'Saved in this browser {time}', saving: 'Saving…', notSaved: 'Not saved: {why}', readOnly: 'Read only: these are the rules of the Dungeon Master’s room.',
-    purpose: 'Type your group’s bastion rules in from your own book, then play with them. Follow the numbered steps; “+ New facility” is under step 7. Everything is saved in this browser as you type.',
+    purpose: 'Type your group’s bastion rules in from your own book, then play with them. Follow the numbered steps; “+ New facility” is under step 7, and “📋 Paste from your book” there fills the forms from text you copy from your own PDF or ebook. Everything is saved in this browser as you type.',
     privacy: 'Private: what you type is your group’s own, from your own book, for your private use. It stays in this browser; share it only within your group. Do not publish it.',
     next: 'Next step →', prev: '← Back', problems: 'Problems', noProblems: 'No problems: these rules can be used.', warnings: 'notes', show: 'Show', go: 'Go there',
     steps: { settings: 'Book & settings', categories: 'Categories', sizes: 'Sizes', levels: 'Level table', orders: 'Order kinds', goods: 'Goods', facilities: 'Facilities', events: 'Event tables', attacks: 'Defenders & attacks', try: 'Try it', share: 'Use & share with your group', advanced: 'Advanced' },
@@ -55,7 +60,7 @@ const W = {
     newLevel: '+ New level row', level: 'Level', noCountingCats: 'No category counts yet: tick “Counts in the level table” on a category first.',
     newKind: '+ New order kind', suggested: 'Add the suggested plain verbs', suggestedNote: 'craft, empower, harvest, maintain, recruit, research, trade: only the words; you write what each does.',
     newGood: '+ New good', unit: 'Unit', value: 'Value (gp)',
-    newFacility: '+ New facility', search: 'Search facilities', facilityN: '{n} facilities', noFacility: 'No facilities yet. Press “+ New facility” and type the first one from your book.', pick: 'Choose a facility on the list, or add one.', backToList: '← All facilities',
+    newFacility: '+ New facility', search: 'Search facilities', facilityN: '{n} facilities', noFacility: 'No facilities yet. Press “📋 Paste from your book” to bring them in from your own PDF or ebook, or “+ New facility” to type the first one.', pick: 'Choose a facility on the list, or add one.', backToList: '← All facilities',
     category: 'Category', minLevel: 'Minimum level', size: 'Size', hirelings: 'Hirelings', ownCost: 'Its own build cost (empty: its size’s)', notes: 'Notes (for your group)', sourcePage: 'Source / page', sourcePagePh: 'where it is in your book',
     orders: 'Orders', newOrder: '+ New order', kind: 'Kind', orderName: 'Name (optional)', orderDays: 'Days (empty: one turn)', repeat: 'Starts again when done', outcomes: 'Outcomes', newOutcome: '+ New outcome',
     outcome: 'Outcome', makes: 'Makes', cost: 'Costs (gp)', check: 'Check (dice)', dc: 'Reach', onFail: 'On a miss', defendersFrom: 'Defenders', more: '+', good: 'good', amount: 'how many (3, 1d4…)',
@@ -70,10 +75,13 @@ const W = {
     exportFile: 'Export a package file (.obrules.json)', importFile: 'Import a package file', importAs: 'Imported as {name}.', backups: 'Automatic backups', restore: 'Restore', noBackups: 'No backups yet: one is kept every few minutes while you type.', whyEdit: 'while editing', whyRestore: 'before a restore', whyImport: 'before an import', whyDelete: 'when deleted',
     files: 'The generated files', download: 'Download', downloadAll: 'Download the package file',
     lang: 'Language', oneOrder: '1 order', nOrders: '{n} orders', outDays: 'Days (empty: the order’s)',
+    paste: 'Paste from your book', pasteWhy: { facilities: 'Copy facilities from your own PDF or ebook and paste them: the forms fill in, you check them.', events: 'Copy an event table from your own PDF or ebook and paste it.', sizes: 'Copy the sizes (a table) from your own book and paste them.', levels: 'Copy the level table from your own book and paste it.' },
+    pasteSwitch: 'Offer “Paste from your book” in the editor', editorSwitches: 'In this editor (this browser only)',
+    pasted: 'Added from your paste: {what}.', undoPaste: 'Undo the paste', undoPasteNote: 'puts the rules back as they were before it', dismiss: 'Hide', pastedFac: '{n} facilities', pastedUpd: '{n} replaced', pastedTable: 'an event table', pastedLevels: '{n} level rows', pastedSizes: '{n} sizes', undone: 'The paste was undone: the rules are as they were before it.',
   },
   it: {
     title: 'Editor delle regole', subtitle: 'Porta il tuo manuale', close: 'Chiudi l’editor', help: 'Aiuto', saved: 'Salvato in questo browser {time}', saving: 'Salvataggio…', notSaved: 'Non salvato: {why}', readOnly: 'Sola lettura: sono le regole della stanza del Master.',
-    purpose: 'Inserite le regole del bastione del vostro gruppo dal vostro manuale, poi giocateci. Seguite i passi numerati; “+ Nuova struttura” è al passo 7. Tutto si salva in questo browser mentre scrivete.',
+    purpose: 'Inserite le regole del bastione del vostro gruppo dal vostro manuale, poi giocateci. Seguite i passi numerati; “+ Nuova struttura” è al passo 7, e lì “📋 Incolla dal tuo manuale” riempie i moduli dal testo che copiate dal vostro PDF o ebook. Tutto si salva in questo browser mentre scrivete.',
     privacy: 'Privato: ciò che inserite è del vostro gruppo, dal vostro manuale, per uso privato. Resta in questo browser; condividetelo solo nel gruppo. Non pubblicatelo.',
     next: 'Passo successivo →', prev: '← Indietro', problems: 'Problemi', noProblems: 'Nessun problema: queste regole si possono usare.', warnings: 'note', show: 'Mostra', go: 'Vai',
     steps: { settings: 'Manuale e impostazioni', categories: 'Categorie', sizes: 'Dimensioni', levels: 'Tabella dei livelli', orders: 'Tipi di ordine', goods: 'Beni', facilities: 'Strutture', events: 'Tabelle degli eventi', attacks: 'Difensori e attacchi', try: 'Prova', share: 'Usa e condividi nel gruppo', advanced: 'Avanzate' },
@@ -101,7 +109,7 @@ const W = {
     newLevel: '+ Nuova riga', level: 'Livello', noCountingCats: 'Nessuna categoria conta ancora: spuntate prima “Conta nella tabella dei livelli” su una categoria.',
     newKind: '+ Nuovo tipo di ordine', suggested: 'Aggiungi i verbi semplici suggeriti', suggestedNote: 'fabbrica, potenzia, raccogli, mantieni, recluta, ricerca, commercia: solo le parole; cosa fa ognuno lo scrivete voi.',
     newGood: '+ Nuovo bene', unit: 'Unità', value: 'Valore (mo)',
-    newFacility: '+ Nuova struttura', search: 'Cerca strutture', facilityN: '{n} strutture', noFacility: 'Ancora nessuna struttura. Premete “+ Nuova struttura” e scrivete la prima dal vostro manuale.', pick: 'Scegliete una struttura dall’elenco, o aggiungetene una.', backToList: '← Tutte le strutture',
+    newFacility: '+ Nuova struttura', search: 'Cerca strutture', facilityN: '{n} strutture', noFacility: 'Ancora nessuna struttura. Premete “📋 Incolla dal tuo manuale” per portarle dal vostro PDF o ebook, o “+ Nuova struttura” per scrivere la prima.', pick: 'Scegliete una struttura dall’elenco, o aggiungetene una.', backToList: '← Tutte le strutture',
     category: 'Categoria', minLevel: 'Livello minimo', size: 'Dimensione', hirelings: 'Salariati', ownCost: 'Costo di costruzione proprio (vuoto: quello della dimensione)', notes: 'Note (per il gruppo)', sourcePage: 'Fonte / pagina', sourcePagePh: 'dove si trova nel manuale',
     orders: 'Ordini', newOrder: '+ Nuovo ordine', kind: 'Tipo', orderName: 'Nome (facoltativo)', orderDays: 'Giorni (vuoto: un turno)', repeat: 'Ricomincia quando finisce', outcomes: 'Esiti', newOutcome: '+ Nuovo esito',
     outcome: 'Esito', makes: 'Produce', cost: 'Costa (mo)', check: 'Prova (dadi)', dc: 'Da raggiungere', onFail: 'Se fallisce', defendersFrom: 'Difensori', more: '+', good: 'bene', amount: 'quanti (3, 1d4…)',
@@ -116,6 +124,9 @@ const W = {
     exportFile: 'Esporta il file del pacchetto (.obrules.json)', importFile: 'Importa un file del pacchetto', importAs: 'Importato come {name}.', backups: 'Copie di sicurezza automatiche', restore: 'Ripristina', noBackups: 'Ancora nessuna copia: se ne tiene una ogni pochi minuti mentre scrivete.', whyEdit: 'durante le modifiche', whyRestore: 'prima di un ripristino', whyImport: 'prima di un’importazione', whyDelete: 'alla cancellazione',
     files: 'I file prodotti', download: 'Scarica', downloadAll: 'Scarica il file del pacchetto',
     lang: 'Lingua', oneOrder: '1 ordine', nOrders: '{n} ordini', outDays: 'Giorni (vuoto: quelli dell’ordine)',
+    paste: 'Incolla dal tuo manuale', pasteWhy: { facilities: 'Copiate le strutture dal vostro PDF o ebook e incollatele: i moduli si riempiono, voi li controllate.', events: 'Copiate una tabella degli eventi dal vostro PDF o ebook e incollatela.', sizes: 'Copiate le dimensioni (una tabella) dal vostro manuale e incollatele.', levels: 'Copiate la tabella dei livelli dal vostro manuale e incollatela.' },
+    pasteSwitch: 'Offri “Incolla dal tuo manuale” nell’editor', editorSwitches: 'In questo editor (solo questo browser)',
+    pasted: 'Aggiunto dall’incolla: {what}.', undoPaste: 'Annulla l’incolla', undoPasteNote: 'rimette le regole com’erano prima', dismiss: 'Nascondi', pastedFac: '{n} strutture', pastedUpd: '{n} sostituite', pastedTable: 'una tabella degli eventi', pastedLevels: '{n} righe dei livelli', pastedSizes: '{n} dimensioni', undone: 'Incolla annullato: le regole sono com’erano prima.',
   },
 };
 
@@ -184,6 +195,7 @@ class Editor {
   }
 
   close() {
+    if (this.paste?.open) this.paste.close(true);
     this.flush();
     window.removeEventListener('keydown', this.keys, true);
     this.el.remove();
@@ -249,6 +261,7 @@ class Editor {
   onInput(e, isChange = false) {
     const t = e.target;
     if (t.id === 'edSearch') { this.search = t.value; this.renderFacilityList(); return; }
+    if (t.id === 'edPasteOn') { if (isChange) { setPasteOn(t.checked); } return; }
     if (t.dataset.lang && isChange) return;
     const path = t.dataset.path;
     if (!path || this.readOnly) return;
@@ -294,6 +307,8 @@ class Editor {
 
   onKey(e) {
     if (!this.el.isConnected) return;
+    // The paste box, when open, has the keys (Escape closes it, not the editor).
+    if (this.paste?.open) { e.stopPropagation(); this.paste.onKey(e); return; }
     const typing = e.target.closest?.('input,textarea,select');
     if (e.key === 'Escape' && !typing) { e.stopPropagation(); this.close(); return; }
     // The game's own keys stay quiet while the editor is open.
@@ -371,6 +386,48 @@ class Editor {
     this.sel.facilities = Math.min(Number(i), this.model.facilities.length - 1);
     this.changed();
   }
+  act_paste({ target }) { this.paste = openPasteBox(this, target); }
+
+  /** What a paste box confirmed: the new model, the one before it (to undo), the layout it learned. */
+  applyPaste({ model, undo, summary, profile }) {
+    this.model = ensureIds(model);
+    this.pasteUndo = { before: undo, summary };
+    if (profile) this.host.library?.putProfile?.(profile).catch(() => {});
+    if (summary.added || summary.updated) this.sel.facilities = this.model.facilities.length - 1;
+    this.check();
+    this.changed();
+  }
+  act_undoPaste() {
+    if (!this.pasteUndo) return;
+    // The layout learned stays (it is the group's, not the rules'); the rules go back.
+    const profiles = this.model.pasteProfiles;
+    this.model = ensureIds(structuredClone(this.pasteUndo.before));
+    if (profiles) this.model.pasteProfiles = profiles;
+    this.pasteUndo = null;
+    this.sel.facilities = this.model.facilities.length ? 0 : -1;
+    this.check();
+    this.changed();
+    this.host.toast?.(T('undone'));
+  }
+  act_dismissUndo() { this.pasteUndo = null; this.render(); }
+  /** The layouts (label profiles) the paste box keeps in these rules. */
+  setPasteProfiles(list) { this.model.pasteProfiles = list.filter((p) => !p.builtin).map((p) => structuredClone(p)); this.changed({ render: false }); }
+  /** The model's checks on another model (the paste box's preview). */
+  checkOther(model) {
+    try { return checkModel(model, { setting: this.setting, schema: this.host.schema }); } catch (e) { return [{ section: 'settings', index: null, message: e.message }]; }
+  }
+  pasteOffer(target) {
+    if (this.readOnly || !pasteOn()) return '';
+    return `<div class="pb-offer"><button class="primary" data-act="paste" data-target="${target}">📋 ${esc(T('paste'))}</button><small>${esc(T(`pasteWhy.${target}`))}</small></div>`;
+  }
+  pasteDone() {
+    const u = this.pasteUndo;
+    if (!u || this.readOnly) return '';
+    const S = u.summary;
+    const what = [S.added && T('pastedFac', { n: S.added }), S.updated && T('pastedUpd', { n: S.updated }), S.tables && T('pastedTable'), S.levels && T('pastedLevels', { n: S.levels }), S.sizes && T('pastedSizes', { n: S.sizes })].filter(Boolean).join(', ');
+    return `<div class="pb-undo" role="status">✓ ${esc(T('pasted', { what }))} <button data-act="undoPaste">↶ ${esc(T('undoPaste'))}</button> <small>${esc(T('undoPasteNote'))}</small> <button class="mini" data-act="dismissUndo" aria-label="${esc(T('dismiss'))}">✕</button></div>`;
+  }
+
   act_tryTest() {
     if (this.errors().length) { this.trial = { error: T('tryProblems') }; this.render(); return; }
     try {
@@ -440,6 +497,7 @@ class Editor {
         <section class="ed-sec" data-sec="${sec}">
           <div class="ed-sec-head"><h3>${i + 1}. ${esc(T(`steps.${sec}`))}</h3><button class="ed-q" data-help="${sec}" data-safe="1" aria-expanded="${!!this.helpOpen[sec]}" title="${esc(T('help'))}">?</button></div>
           ${this.helpOpen[sec] ? `<p class="ed-help">${esc(T(`helps.${sec}`))}</p>` : ''}
+          ${this.pasteDone()}
           <div class="ed-fs">${this[`sec_${sec}`]()}</div>
         </section>
       </div>
@@ -533,6 +591,7 @@ class Editor {
     </div>
     <h4>${esc(T('switches'))}</h4>
     <div class="ed-checks">${this.check_('settings.use.gates', T('useGates'))}${this.check_('settings.use.events', T('useEvents'))}${this.check_('settings.use.attacks', T('useAttacks'))}</div>
+    ${this.readOnly ? '' : `<h4>${esc(T('editorSwitches'))}</h4><div class="ed-checks"><label class="ed-c"><input type="checkbox" id="edPasteOn" ${pasteOn() ? 'checked' : ''}> ${esc(T('pasteSwitch'))}</label></div>`}
     <details><summary>${esc(T('landCosts'))}</summary><div class="ed-grid">
       ${this.input('settings.tile_cost', { label: T('tileCost'), type: 'number', attrs: 'min="0"' })}
       ${this.input('settings.village_cost', { label: T('villageCost'), type: 'number', attrs: 'min="0"' })}
@@ -552,7 +611,7 @@ class Editor {
   sec_sizes() {
     const list = this.model.sizes;
     const unit = this.model.settings.space_unit;
-    return `<div class="ed-list" data-list="sizes">${list.map((z, i) => `<div class="ed-item ed-card">
+    return `${this.pasteOffer('sizes')}<div class="ed-list" data-list="sizes">${list.map((z, i) => `<div class="ed-item ed-card">
       <div class="ed-row">${this.input(`sizes.${i}.name`, { label: T('name') })}${this.input(`sizes.${i}.name_it`, { label: T('nameIt') })}${this.input(`sizes.${i}.space`, { label: `${T('space')}${unit ? ` (${unit})` : ''}`, type: 'number', cls: 'short', attrs: 'min="0"' })}${this.itemTools('sizes', i, list.length)}</div>
       <div class="ed-row"><span class="ed-k">${esc(T('build'))}</span>${this.input(`sizes.${i}.build.coin`, { label: T('coin'), type: 'number', cls: 'short', attrs: 'min="0"' })}${this.input(`sizes.${i}.build.days`, { label: T('days'), type: 'number', cls: 'short', attrs: 'min="0"' })}
       ${i ? `<span class="ed-k">${esc(T('enlarge'))}</span>${this.input(`sizes.${i}.enlarge.coin`, { label: T('coin'), type: 'number', cls: 'short', attrs: 'min="0"' })}${this.input(`sizes.${i}.enlarge.days`, { label: T('days'), type: 'number', cls: 'short', attrs: 'min="0"' })}` : ''}</div>
@@ -562,8 +621,8 @@ class Editor {
   sec_levels() {
     const cats = this.model.categories.filter((c) => c.counts);
     const list = this.model.levels;
-    if (!cats.length) return `<p class="warn">${esc(T('noCountingCats'))}</p><button data-step="categories" data-safe="1">${esc(T('steps.categories'))} →</button>`;
-    return `<div class="ed-scroll"><table class="ed-table"><thead><tr><th>${esc(T('level'))}</th>${cats.map((c) => `<th>${esc(c.name || c.id)}</th>`).join('')}<th></th></tr></thead>
+    if (!cats.length) return `${this.pasteOffer('levels')}<p class="warn">${esc(T('noCountingCats'))}</p><button data-step="categories" data-safe="1">${esc(T('steps.categories'))} →</button>`;
+    return `${this.pasteOffer('levels')}<div class="ed-scroll"><table class="ed-table"><thead><tr><th>${esc(T('level'))}</th>${cats.map((c) => `<th>${esc(c.name || c.id)}</th>`).join('')}<th></th></tr></thead>
       <tbody data-list="levels">${list.map((l, i) => `<tr class="ed-item"><td><input type="number" min="0" max="30" data-path="levels.${i}.level" data-type="num" value="${esc(l.level)}" aria-label="${esc(T('level'))}" class="short"></td>${cats.map((c) => `<td><input type="number" min="0" data-path="levels.${i}.counts.${c.id}" data-type="num" value="${esc(l.counts?.[c.id] ?? '')}" aria-label="${esc(c.name)}" class="short"></td>`).join('')}<td>${this.itemTools('levels', i, list.length)}</td></tr>`).join('')}</tbody></table></div>
       ${this.addButton('levels', 'level', T('newLevel'))}`;
   }
@@ -604,10 +663,10 @@ class Editor {
       <ul id="edFacList" class="ed-faclist">${this.facilityRows()}</ul>
       ${m.facilities.length ? '' : `<p class="ed-emptybig">${esc(T('noFacility'))}</p>`}
     </div>`;
-    if (!f) return `<div class="ed-split">${list}<div class="ed-form">${m.facilities.length ? `<p class="small">${esc(T('pick'))}</p>` : ''}</div></div>`;
+    if (!f) return `${this.pasteOffer('facilities')}<div class="ed-split">${list}<div class="ed-form">${m.facilities.length ? `<p class="small">${esc(T('pick'))}</p>` : ''}</div></div>`;
     const P = `facilities.${i}`;
     const cats = [['', T('none')], ...m.categories.map((c) => [c.id, nm(c)])];
-    const sizes = [['', T('none')], ...m.sizes.map((z) => [z.id, `${nm(z)}${z.space ? ` (${z.space} ${m.settings.space_unit || ''})` : ''}`])];
+    const sizes = [['', T('none')], ...m.sizes.map((z) => [z.id, `${nm(z)}${z.space ? ` (${[z.space, m.settings.space_unit].filter(Boolean).join(' ')})` : ''}`])];
     const kinds = m.orderKinds.map((k) => [k.id, nm(k)]);
     const orders = f.orders.map((o, j) => {
       const OP = `${P}.orders.${j}`;
@@ -641,13 +700,13 @@ class Editor {
       <div class="ed-orders" data-list="${P}.orders">${orders || `<p class="small">${esc(T('empty'))}</p>`}</div>
       ${this.addButton(`${P}.orders`, 'order', T('newOrder'))}
     </div>`;
-    return `<div class="ed-split">${list}${form}</div>`;
+    return `${this.pasteOffer('facilities')}<div class="ed-split">${list}${form}</div>`;
   }
 
   sec_events() {
     const m = this.model;
     const kinds = m.orderKinds.map((k) => [k.id, nm(k)]);
-    return `<div class="ed-list" data-list="tables">${m.tables.map((tb, i) => {
+    return `${this.pasteOffer('events')}<div class="ed-list" data-list="tables">${m.tables.map((tb, i) => {
       const P = `tables.${i}`;
       return `<div class="ed-item ed-card">
         <div class="ed-row">${this.input(`${P}.name`, { label: T('name') })}${this.input(`${P}.name_it`, { label: T('nameIt') })}${this.input(`${P}.dice`, { label: T('dice'), cls: 'short', ph: '1d100' })}${this.itemTools('tables', i, m.tables.length)}</div>

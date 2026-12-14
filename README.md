@@ -45,8 +45,22 @@ such rules and ships none of anyone's content:
 * **How to enter it:** the editor has a step for each part, a "?" on each, problems shown as you
   type, duplicate and search to get through a few dozen facilities in an evening, and "Try it"
   to play a few turns on a test bastion. Every feature has a switch, at the table too.
-* **Privacy:** what you type is your group's own, from your own book, for private use. It stays
-  in your browser (IndexedDB, with automatic backups). Do not publish it.
+* **Paste from your book:** typing a few dozen facilities is slow, so on the facilities, event
+  tables, sizes and level table steps there is **📋 Paste from your book**. Copy text from your own
+  copy (a PDF, an ebook, a scan's OCR) and paste it: one facility, a whole chapter of them, or a
+  table (tabs, pipes, spaces, or columns run together). The editor cleans it (broken and
+  hyphenated lines, ligatures, page headers and numbers, misread digits), splits it into
+  facilities for you to check, and asks **once** what your book's labels mean ("this label is the
+  size, that one the hirelings..."); it remembers that as your *layout* and uses it the next time,
+  with the fields it is unsure of marked "?". Each one is shown as a filled form beside the text
+  it came from (Enter accepts and moves on, Tab goes to the next field to check); nothing is added
+  until you confirm, and a whole paste can be undone. Scans read by OCR may need more checking. The
+  game ships the parser only, never any book's content or layout: the only layouts included are
+  generic ones for the invented examples. The paste box can be switched off (step 1, Settings);
+  the forms are always there.
+* **Privacy:** what you type or paste is your group's own, from your own book, for private use.
+  It is read in your browser, never sent anywhere, and stays there (IndexedDB, with automatic
+  backups); your layouts too. Do not publish it.
 * **Sharing with your group:** export the package file and send it to your group only; or open
   an online room: the DM's rules go to that room's players, read only. A save remembers its rules
   by id and hash and asks for them if they are missing, never playing on with others.
@@ -138,6 +152,7 @@ sh tools/vendor.sh                             # refresh the copied code and mod
 | `js/party.js` | online play: the DM's authority over a realtime room, snapshots, proposals and commits; a mock room for tests |
 | `js/saves.js`, `js/sheet.js`, `js/text.js`, `js/i18n.js` | saves (and the rules they need), the printable sheet, log sentences, English and Italian |
 | `js/book.js`, `js/editor.js`, `js/library.js` | bring your own book: the editor's model and the package it writes, the editor, the rules library in IndexedDB |
+| `js/paste.js`, `js/pastebox.js` | paste from your book: the general parser (cleanup, labels, dice and ranges, tables, layouts learned from the paste) and the paste box (split, labels, review, undo) |
 | `js/views.js`, `js/main.js` | the two three.js views and the page |
 | `js/dorf/`, `js/delve/` | copied from OpenDorf and OpenDelve (`tools/vendor.sh`) |
 | `js/glassbox/` | GlassBox's JavaScript port, its TOML reader and parameters, as OpenStrata carries them |
@@ -154,7 +169,11 @@ from a save); the printable sheet in both languages; a bastion inside a host wor
 conformance against the crate. For bastion systems (invented content only): the schema and the
 model, level gates and counts, sizes and enlarging, orders and outcomes, event conditions, the
 dice attack and the sum, the editor's package and its round trip, the templates, the IndexedDB
-library and its backups, saves bound to their rules by hash, a group's rules in an online room;
+library and its backups; pasting from a book in six invented layouts ("Label: value", a heading
+and bullets, a PDF extract with columns, page headers and broken words, OCR noise, tables with
+tabs, pipes and spaces, long dashes), splitting a batch, learning a layout and using it again,
+asking about a word once, a review that adds nothing until confirmed, undo, 60 facilities in well
+under a second, and that nothing pasted goes to the network; saves bound to their rules by hash, a group's rules in an online room;
 and that the shipped rules and an old save go on exactly as before.
 
 ## Credits

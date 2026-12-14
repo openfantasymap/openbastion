@@ -2,15 +2,17 @@
 // kept in this browser's IndexedDB, with automatic backups. Nothing here ever leaves the browser
 // unless the group exports a package file or the Dungeon Master opens an online room with it.
 //
-// Two object stores in the database "openbastion-rules":
+// Three object stores in the database "openbastion-rules":
 //   rules    { id, name, model, packages: [{ dir, files }], hash, created, updated, origin }
 //   backups  { key (auto), rulesId, savedAt, why, entry }   the versions an entry had before
+//   profiles { id, name, labels, values, columns, updated }  label profiles: how the group's own
+//            book lays out its rules, learned when pasting from it (js/paste.js); labels only
 // A backup of the previous version is taken when an entry changes and the last backup is older
 // than `every` (two minutes: an evening of typing leaves a trail, not thousands of copies), and
 // always before a restore, an import over it, or a delete. Each entry keeps its newest `keep`.
 
 const DB_NAME = 'openbastion-rules';
-const VERSION = 1;
+const VERSION = 2;
 
 const req = (r) => new Promise((resolve, reject) => {
   r.onsuccess = () => resolve(r.result);
@@ -31,6 +33,7 @@ export class Library {
       const db = r.result;
       if (!db.objectStoreNames.contains('rules')) db.createObjectStore('rules', { keyPath: 'id' });
       if (!db.objectStoreNames.contains('backups')) db.createObjectStore('backups', { keyPath: 'key', autoIncrement: true }).createIndex('byRules', 'rulesId');
+      if (!db.objectStoreNames.contains('profiles')) db.createObjectStore('profiles', { keyPath: 'id' });
     };
     const db = await req(r);
     return new Library(db, { now, every, keep });
@@ -107,6 +110,25 @@ export class Library {
     const tx = this.db.transaction(['rules', 'backups'], 'readwrite');
     await req(tx.objectStore('backups').add({ rulesId: id, savedAt: this.now(), why: 'delete', name: old.name, hash: old.hash, entry: old }));
     await req(tx.objectStore('rules').delete(id));
+    await done(tx);
+  }
+
+  /** The label profiles learned when pasting (newest first). */
+  async profiles() {
+    const tx = this.db.transaction('profiles', 'readonly');
+    return (await req(tx.objectStore('profiles').getAll())).sort((a, b) => (b.updated || 0) - (a.updated || 0));
+  }
+
+  /** Keeps a label profile (a new one, or a new version of one). */
+  async putProfile(p) {
+    const tx = this.db.transaction('profiles', 'readwrite');
+    await req(tx.objectStore('profiles').put({ ...p, builtin: false, updated: p.updated || this.now() }));
+    await done(tx);
+  }
+
+  async removeProfile(id) {
+    const tx = this.db.transaction('profiles', 'readwrite');
+    await req(tx.objectStore('profiles').delete(id));
     await done(tx);
   }
 

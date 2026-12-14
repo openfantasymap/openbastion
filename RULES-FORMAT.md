@@ -552,6 +552,42 @@ backups. "Advanced" shows and downloads the files: `package.toml`, `params.toml`
 `book.gbx` (and `attacks.bst`). Hand-edited files can be imported again; files the editor does
 not write are kept as they are.
 
+### Pasting from your own book
+
+On the facilities, event tables, sizes and level table steps, **📋 Paste from your book** reads
+text the group copies from its own copy (a PDF, an ebook, a scan's OCR) on the device
+(`js/paste.js`, a general parser with no knowledge of any book; `js/pastebox.js`, the box):
+
+* **Cleanup:** ligatures, soft hyphens, smart quotes and dashes (`01–40` is `01-40`), words
+  hyphenated at a line's end joined, wrapped lines put back together, two columns run together
+  taken apart, page numbers and running headers or footers (lines that repeat with a rising
+  number) left out, OCR slips inside numbers and dice (`5OO`, `l0`, `ld6`) fixed and marked.
+* **Shapes:** `Label: value`, bold labels, a label that ends a caps run, `Label — value` and
+  `Label. value` when the paste repeats them; headings (Markdown, bold, capitals, underlined, a
+  short title line); bullets; dice (`d100`, `2d6`, `1d4 + 1`), ranges (`01-40`, `17+`, `00`),
+  money (`500 gp`), days and weeks, spaces (`16 squares`, `4 x 4`), lists, and order lines
+  ("Verb: what it makes, costs, days, a check"). Tables by pipes, tabs, aligned spaces, or a
+  range run into its text; a row with no range continues the one before.
+* **Batches** split at headings (a heading that repeats is a section of each facility), else
+  where the name label (or the first label) comes again, else at blank lines; the user can merge,
+  split at a line, or leave a piece out.
+* **Layouts (label profiles):** the first paste lists the labels found and the user says once
+  what each is (name, category, level, size, hirelings, cost, days, the order kinds, an order, an
+  outcome, a description, a note with its label such as a prerequisite, source/page, or nothing);
+  words the rules do not know yet (a size, a category, an order verb) are asked once, "a size? a
+  category? an order kind? a note?". Answers make a profile, `{ id, name, labels, values, columns
+  }`, kept in IndexedDB (store `profiles`) and in the model (`pasteProfiles`, so in the
+  `.obrules.json` file, not in the package's files: its hash does not change). Later pastes pick
+  the profile that knows the most labels. Profiles can be renamed, edited, deleted, exported as
+  `.obprofile.json` (`{ format: "openbastion-paste-profile/1", profile }`) and imported. The only
+  profiles shipped are generic: they know the editor's own field names, nothing else.
+* **Review:** each facility (or the table) is a filled form beside the lines it came from (a
+  field shows its line, a line goes to its field); fields guessed, or from a line with an OCR fix,
+  are marked "?". Enter accepts and moves on, Tab goes to the next field to check. Nothing is added
+  until "Add them to my rules", which shows what will change and the checks first; a facility
+  with the same name as one already there replaces it (its id stays). The editor then offers
+  "Undo the paste", which puts the rules back as they were.
+
 ## Layers: a bastion package on a setting package
 
 The bastion package never names the D&D rules directly: it talks to the setting package through
