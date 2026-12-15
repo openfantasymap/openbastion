@@ -85,6 +85,19 @@ KAYKIT=${KAYKIT:-/srv/games/assets/KayKit_Medieval_Hexagon_Pack_1.0_FREE/KayKit_
 for f in buildings/neutral/building_destroyed buildings/blue/building_tower_catapult_blue decoration/props/weaponrack decoration/props/target; do
   cp "$KAYKIT/$f.gltf" "$KAYKIT/$f.bin" models/
 done
+# One building (js/building/): furniture by use, from the KayKit Dungeon Pack's EXTRA edition (CC0,
+# the same texture as models/kaykit/) and KayKit RPG Tools Bits (CC0), as data/furnishing.json names
+# them. OpenInn (../openinn) draws its rooms with the same KayKit pieces.
+ASSETS=${ASSETS:-/srv/games/assets}
+KDUN="$ASSETS/KayKit_Dungeon_Pack_1.1_EXTRA/KayKit_Dungeon_Pack_1.1_EXTRA/Assets/gltf"
+for f in bed_A_single bed_decorated bed_floor bookcase_double bookcase_double_decoratedA bookcase_single_decoratedB shelf_small_books shelves table_long table_long_tablecloth table_round_medium chair crate_large box_stacked candle_triple torch_mounted pillar rubble_large rubble_half stool_round chest_gold coin_stack_large keg; do
+  cp "$KDUN/$f.gltf" "$KDUN/$f.bin" models/kaykit/
+done
+KTOOLS="$ASSETS/KayKit_RPGToolsBits_1.0_FREE/KayKit_RPGToolsBits_1.0_FREE/Assets/gltf"
+mkdir -p models/tools
+for f in anvil grindstone journal_open map; do cp "$KTOOLS/$f.gltf" "$KTOOLS/$f.bin" models/tools/; done
+cp "$KTOOLS/tools_bits_texture.png" "$KTOOLS/tools_bits_map.png" models/tools/
+cp "$ASSETS/KayKit_RPGToolsBits_1.0_FREE/KayKit_RPGToolsBits_1.0_FREE/License.txt" models/tools/License.txt 2>/dev/null || true
 # expected.json must cover bastion.scn too: run the real crate on every scenario.
 CARGO=${CARGO:-$HOME/.cargo/bin/cargo}
 if [ -x "$CARGO" ]; then

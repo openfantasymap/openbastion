@@ -123,7 +123,8 @@ export class Views {
 
   /** The screen's free middle: `top` px of bars, `bottom` px of dock. */
   setInsets(top, bottom) {
-    for (const v of [this.above, this.below]) { v.setInsets(top, bottom); v.shift = v.shiftGoal; v.applyShift(); }
+    this.insets = { top, bottom };
+    for (const v of [this.above, this.below, this.building].filter(Boolean)) { v.setInsets(top, bottom); v.shift = v.shiftGoal; v.applyShift(); }
   }
 
   start() { this.above.start(); this.below.start(); }
