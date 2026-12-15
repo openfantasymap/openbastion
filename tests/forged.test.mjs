@@ -243,3 +243,31 @@ test('the Crew tab, its dialogs and the sheet’s crew part, in English and Ital
   assert.match(UI.scorePreviewText(st, ctx(), { outcome: 'success', coin: 6, exposure: 6, killing: true, target_tier: 1 }), /Rep \+3 .* coin \+6 .* Heat \+8/);
   assert.equal(UI.crewWhen(st), 'Downtime after score 1');
 });
+
+test('a report for a Tabula table: holding.report, the blades model’s table tracks, the scoundrels’ values', async () => {
+  const { holdingReport, reportMark, trackRaise, scoundrels } = await import('../js/tabula.js');
+  const { st, A, ctx } = lair({ seed: 'tabula' });
+  const mark = reportMark(st);
+  A({ op: 'score', target_tier: 1, coin: 4, exposure: 4, entangle: false });
+  A({ op: 'pc', pc: 'c1', stress: 3, harm: { level: 2, text: 'Cut arm' } });
+  A({ op: 'downtime', pc: 'c2', act: 'train', track: 'resolve' });
+  A({ op: 'advance', days: 7 });
+  const r = holdingReport(st, ctx(), { holding: 'h-lair', through: 'mira-026-time-advance', since: mark });
+  // The shape of Tabula's schemas/bodies/holding.report.schema.json.
+  assert.deepEqual(Object.keys(r).sort(), ['delta', 'fingerprint', 'holding', 'notes', 'stores', 'through', 'tick']);
+  assert.match(r.fingerprint, /^[0-9a-f]{16,64}$/);
+  assert.equal(r.tick, 1, 'a crew’s lair ticks by downtime');
+  assert.ok(Object.values(r.stores).every((v) => typeof v === 'number') && Object.values(r.delta).every((v) => typeof v === 'number'));
+  assert.equal(r.delta['Crew.Heat'], 4);
+  assert.equal(r.delta['Crew.Rep'], 3);
+  assert.ok(r.notes.length <= 32 && r.notes.every((n) => typeof n === 'string' && n.length <= 500));
+  assert.ok(r.notes.some((n) => n.startsWith('Score 1:')));
+  const raise = trackRaise(st, mark);
+  assert.deepEqual(raise.tracks, { heat: 4, rep: 3 }, 'the blades model’s names: heat, wanted, rep, tier, hold');
+  assert.equal(raise.event, 'heat');
+  const pcs = scoundrels(st);
+  assert.deepEqual(pcs.c1.tracks, { stress: 3, trauma: 0, healing: 0 });
+  assert.deepEqual(pcs.c1.conditions, [{ id: 'harm-moderate', label: 'Cut arm' }]);
+  assert.equal(pcs.c2.experience.tracks.resolve, 1);
+  assert.ok('coin' in pcs.c1.currencies && 'coin' in pcs.c1.stash);
+});

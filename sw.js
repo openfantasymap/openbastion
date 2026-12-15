@@ -20,7 +20,7 @@ const CORE = [
   'js/book.js', 'js/editor.js', 'js/library.js', 'js/plan.js', 'js/paste.js', 'js/pastebox.js', 'js/extract.js', 'js/openrouter.js', 'openrouter-callback.html',
   'rules/templates/example/package.toml', 'rules/templates/example/params.toml', 'rules/templates/example/book.toml', 'rules/templates/example/book.gbx',
   'js/crew.js', 'js/crewtext.js', 'js/crewui.js', 'rules/forged/package.toml', 'rules/forged/params.toml', 'rules/forged/book.toml', 'rules/forged/book.gbx', 'rules/forged/crew.toml',
-  'js/crewedit.js', 'rules/templates/forged/package.toml', 'rules/templates/forged/params.toml', 'rules/templates/forged/book.toml', 'rules/templates/forged/crew.toml', 'rules/templates/forged/book.gbx',
+  'js/crewedit.js', 'js/tabula.js', 'rules/templates/forged/package.toml', 'rules/templates/forged/params.toml', 'rules/templates/forged/book.toml', 'rules/templates/forged/crew.toml', 'rules/templates/forged/book.gbx',
   'js/glassbox/glassbox.js', 'js/glassbox/toml.js', 'js/glassbox/params.js', 'js/glassbox/rng.js', 'js/glassbox/fingerprint.js',
   'js/dorf/tiles.js', 'js/dorf/rules.js', 'js/dorf/view.js', 'js/dorf/shore.js',
   'js/delve/pieces.js', 'js/delve/rules.js', 'js/delve/rooms.js', 'js/delve/ruins.js', 'js/delve/view.js', 'js/delve/opd.js',
