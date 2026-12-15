@@ -22,6 +22,8 @@ export function sheetHTML(state, ctx, { images = {}, turns = 12 } = {}) {
   const byKind = {};
   for (const d of Object.values(state.defenders)) byKind[d.kind] = (byKind[d.kind] || 0) + 1;
   const original = ctx.packages.every((p) => p.origin === 'shipped');
+  // Rules shipped with the game besides OpenBastion's own (rules/forged): named on the sheet.
+  const alt = ctx.packages.find((p) => p.kind === 'bastion' && p.id !== 'openbastion' && p.origin === 'shipped') || null;
   const own = ctx.packages.filter((p) => p.private);
   const sys = ctx.sys;
   const rows = (list) => list.join('');
@@ -74,7 +76,7 @@ export function sheetHTML(state, ctx, { images = {}, turns = 12 } = {}) {
     </div>
     <footer class="sh-foot">
       ${own.length ? `<p class="sh-own"><b>${L('Rules: your group’s own (private).', 'Regole: del vostro gruppo (private).')}</b> ${esc(L(own[0].notice || '', own[0].notice_it || own[0].notice || ''))}</p>` : ''}
-      <p>${original ? L('Rules: the original OpenBastion rules (GlassBox packages written for this game).', 'Regole: le regole originali di OpenBastion (pacchetti GlassBox scritti per questo gioco).') : L('Rules: the group’s own rules package, loaded by the group and its own responsibility.', 'Regole: un pacchetto di regole del gruppo, caricato dal gruppo e sotto la sua responsabilità.')} ${esc(ctx.packages.map((p) => `${tr(p)} ${p.version}`).join(' + '))}.</p>
+      <p>${original && alt ? L(`Rules: ${esc(tr(alt))}, shipped with OpenBastion.`, `Regole: ${esc(tr(alt))}, fornite con OpenBastion.`) : original ? L('Rules: the original OpenBastion rules (GlassBox packages written for this game).', 'Regole: le regole originali di OpenBastion (pacchetti GlassBox scritti per questo gioco).') : L('Rules: the group’s own rules package, loaded by the group and its own responsibility.', 'Regole: un pacchetto di regole del gruppo, caricato dal gruppo e sotto la sua responsabilità.')} ${esc(ctx.packages.map((p) => `${tr(p)} ${p.version}`).join(' + '))}.</p>
       ${ctx.attribution.map((a) => `<p class="sh-attr">${esc(a)}</p>`).join('')}
     </footer>
   </section>

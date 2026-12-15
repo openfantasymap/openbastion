@@ -23,6 +23,8 @@ export class RulesError extends Error {
 }
 
 export const SHIPPED = ['srd52-lite', 'openbastion'];
+/** Rules shipped with the game that a bastion may be founded with instead (each replaces the two above). */
+export const ALTERNATIVES = ['forged'];
 
 /** Reads a package folder with `read(path)` (a fetch or a file read) into { dir, files }. */
 export async function readPackage(read, dir) {
@@ -506,6 +508,15 @@ function compileSystem(sys, sysFiles, cat, errors) {
     }
   }
   for (const z of sys.sizes) for (const k of Object.keys({ ...z.build, ...z.enlarge })) if (k !== 'days' && !cat.resources[k]) errors.push(`${sys.file}: size ${z.id}: its cost names ${k}, which is not a declared resource`);
+}
+
+/** Reads the shipped alternatives (ALTERNATIVES) with `read(path)`; one that cannot be read is left out. */
+export async function readAlternatives(read, base = 'rules') {
+  const out = [];
+  for (const id of ALTERNATIVES) {
+    try { out.push({ ...(await readPackage(read, `${base}/${id}`)), origin: 'shipped' }); } catch { /* not in this build */ }
+  }
+  return out;
 }
 
 /** Reads the shipped packages with `read(path)` (relative to the game's folder). */
