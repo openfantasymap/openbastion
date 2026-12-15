@@ -6,6 +6,7 @@ import { lineText, resName, facName, defenderName, charName, sizeName } from './
 import { abovePlan, belowPlan, storeyPlan, storeysOf, storeyName, planBounds } from './plan.js';
 import { rectCells } from './blueprint.js';
 import { defenseOf, areaOf, staffAt, staffRoom, facDef, seasonOf, turnDays, housing, storageCap, sizeOf, levelOf } from './engine.js';
+import { crewSheet, crewWhen } from './crewui.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const L = (en, it) => (getLang() === 'it' ? it : en);
@@ -38,15 +39,15 @@ export function sheetHTML(state, ctx, { images = {}, turns = 12 } = {}) {
     <header class="sh-head">
       <div>
         <h1>${esc(state.name)}</h1>
-        <p>${esc([state.location.place, state.location.world].filter(Boolean).join(', ') || L('A bastion', 'Un bastione'))} · ${t('day', { n: state.day })} · ${t('turn', { n: state.turn })} · ${t(`season_${seasonOf(state, ctx)}`)} · ${t('nextTurn', { n: (Math.floor(state.day / turnDays(state, ctx)) + 1) * turnDays(state, ctx) })}</p>
+        <p>${esc([state.location.place, state.location.world].filter(Boolean).join(', ') || (ctx.crew ? L('A crew’s lair', 'Il covo di una banda') : L('A bastion', 'Un bastione')))} · ${ctx.crew ? esc(crewWhen(state)) : `${t('day', { n: state.day })} · ${t('turn', { n: state.turn })} · ${t(`season_${seasonOf(state, ctx)}`)} · ${t('nextTurn', { n: (Math.floor(state.day / turnDays(state, ctx)) + 1) * turnDays(state, ctx) })}`}</p>
         <p>${L('Party', 'Gruppo')}: ${esc(state.characters.map((c) => c.name + (c.player ? ` (${c.player})` : '')).join(', ') || '—')} · ${L('Preset', 'Preimpostazione')}: ${esc(tr(ctx.cat.presets.find((p) => p.id === state.settings.preset)) || state.settings.preset)}</p>
       </div>
-      <div class="sh-score"><b>${num(state.stores['Bastion.Renown'] || 0)}</b><span>${t('renown')}</span></div>
+      ${ctx.crew ? `<div class="sh-score"><b>${['0', 'I', 'II', 'III', 'IV', 'V', 'VI'][state.stores['Crew.Tier'] || 0]}</b><span>${L('Tier', 'Rango')}</span></div>` : `<div class="sh-score"><b>${num(state.stores['Bastion.Renown'] || 0)}</b><span>${t('renown')}</span></div>`}
     </header>
     ${state.site === 'building' ? buildingMaps(state, ctx, images, map) : `<div class="sh-maps">${map(images.above, plans.above, t('above'), 'above')}${map(images.below, plans.below, t('below'), 'below')}</div>`}
     <div class="sh-cols">
       <section>
-        <h2>${L('Facilities', 'Strutture')} (${facs.length})</h2>
+        <h2>${ctx.crew ? L('Rooms of the lair', 'Stanze del covo') : L('Facilities', 'Strutture')} (${facs.length})</h2>
         ${sys ? bookTable(state, ctx, facs, status) : `<table class="sh-table"><thead><tr><th>${L('Facility', 'Struttura')}</th><th>${t('size')}</th><th>${t('order')}</th><th>${t('staff')}</th><th>${t('status')}</th></tr></thead><tbody>
         ${rows(facs.map((f) => {
           const d = facDef(ctx, f);
@@ -56,11 +57,11 @@ export function sheetHTML(state, ctx, { images = {}, turns = 12 } = {}) {
           return `<tr><td>${esc(tr(d))}${f.owner ? ` <small>(${esc(charName(state, f.owner))})</small>` : ''}<br><small>${f.at[0].startsWith('r:') ? esc(roomWhere(state, f)) : f.view === 'above' ? t('above') : t('below')}</small></td><td>${areaOf(state, f)}</td><td>${esc(f.order ? tr(d.orders[f.order]) : '—')}</td><td>${st}</td><td>${esc(status(f))}</td></tr>`;
         }))}
         </tbody></table>`}
-        ${sys && state.characters.length ? `<p><small>${esc(state.characters.map((c) => `${c.name}: ${L('level', 'livello')} ${levelOf(state, ctx, c.id)}`).join(' · '))}</small></p>` : ''}
-        <h2>${L('Hirelings', 'Salariati')}</h2>
-        ${sys ? `<p>${facs.filter((f) => f.status !== 'building').reduce((a, f) => a + (facDef(ctx, f).hirelings || 0), 0)} ${L('(those that come with the facilities)', '(quelli che arrivano con le strutture)')}</p>` : `<p>${L('Skilled', 'Qualificati')} ${people.filter((s) => s.role === 'skilled').length} · ${L('untrained', 'non qualificati')} ${people.filter((s) => s.role === 'untrained').length} · ${L('without a post', 'senza posto')} ${people.filter((s) => !s.at).length} · ${L('pay', 'paga')} ${num(wages)} ${t('gp')}/${L('day', 'giorno')}</p>`}
+        ${sys && state.characters.length && !ctx.crew ? `<p><small>${esc(state.characters.map((c) => `${c.name}: ${L('level', 'livello')} ${levelOf(state, ctx, c.id)}`).join(' · '))}</small></p>` : ''}
+        ${ctx.crew ? crewSheet(state, ctx) : `<h2>${L('Hirelings', 'Salariati')}</h2>
+        ${sys ? `<p>${facs.filter((f) => f.status !== 'building').reduce((a, f) => a + (facDef(ctx, f).hirelings || 0), 0)} ${L('(those that come with the facilities)', '(quelli che arrivano con le strutture)')}</p>` : `<p>${L('Skilled', 'Qualificati')} ${people.filter((s) => s.role === 'skilled').length} · ${L('untrained', 'non qualificati')} ${people.filter((s) => s.role === 'untrained').length} · ${L('without a post', 'senza posto')} ${people.filter((s) => !s.at).length} · ${L('pay', 'paga')} ${num(wages)} ${t('gp')}/${L('day', 'giorno')}</p>`}`}
       </section>
-      <section>
+      ${ctx.crew ? '' : `<section>
         <h2>${L('Stores', 'Scorte')}</h2>
         <table class="sh-table sh-stores"><tbody>
         ${rows(stores.map((r) => `<tr><td>${esc(resName(ctx, r.id))}</td><td class="n">${num(state.stores[r.id] || 0)}</td><td><small>${esc(r.id === 'Coin' ? t('gp') : r.unit || '')}</small></td></tr>`))}
@@ -72,7 +73,7 @@ export function sheetHTML(state, ctx, { images = {}, turns = 12 } = {}) {
         </tbody></table>
         ${sys ? bookAttackLine(ctx) : `<p class="sh-def">${t('defenceSum', { n: num(def.total) })} ${L('above ground', 'in superficie')}, ${num(deep.total)} ${L('below', 'sottoterra')}:<br><small>${esc(def.parts.map((p) => `${p.what === 'defenders' ? defenderName(ctx, p.kind) : p.what === 'facility' ? facName(ctx, p.type) : L('villagers', 'abitanti')} ${num(p.n)}`).join(' + ') || '0')}${def.factors.length ? ` (${def.factors.map((f) => `${f.what} ×${num(f.k, 2)}`).join(', ')})` : ''}</small></p>`}
         ${state.pending.length || state.foretold ? `<h2>${L('Waiting', 'In sospeso')}</h2><ul>${state.pending.map((p) => `<li>${esc(L('A choice', 'Una scelta'))}: ${esc(p.options.map((id) => tr(ctx.script.decisions.find((d) => d.id === id), 'label')).join(' / '))}</li>`).join('')}${state.foretold ? `<li>${esc(t('foretold', { what: tr(state.foretold, 'label') }))}</li>` : ''}</ul>` : ''}
-      </section>
+      </section>`}
     </div>
     <footer class="sh-foot">
       ${own.length ? `<p class="sh-own"><b>${L('Rules: your group’s own (private).', 'Regole: del vostro gruppo (private).')}</b> ${esc(L(own[0].notice || '', own[0].notice_it || own[0].notice || ''))}</p>` : ''}
@@ -82,7 +83,7 @@ export function sheetHTML(state, ctx, { images = {}, turns = 12 } = {}) {
   </section>
   <section class="sh-page sh-log">
     <h2>${t('log')} — ${esc(state.name)}</h2>
-    ${log.length ? log.map((e) => `<div class="sh-turn"><h3>${e.staged ? L('Staged by the DM', 'Organizzato dal Master') : t('turnN', { n: e.turn + 1 })} · ${t('dayN', { n: e.day })} · ${t(`season_${e.season}`)}</h3>
+    ${log.length ? log.map((e) => `<div class="sh-turn"><h3>${e.staged ? L('Staged by the DM', 'Organizzato dal Master') : ctx.crew ? L(`Downtime ${e.turn + 1}`, `Pausa ${e.turn + 1}`) : t('turnN', { n: e.turn + 1 })}${ctx.crew ? '' : ` · ${t('dayN', { n: e.day })} · ${t(`season_${e.season}`)}`}</h3>
       ${(e.actions || []).length ? `<p class="sh-acts">${esc((e.actions || []).map((l) => lineText(l, state, ctx)).filter(Boolean).join(' '))}</p>` : ''}
       <ul>${e.lines.map((l) => `<li>${esc(lineText(l, state, ctx))}</li>`).join('')}</ul>
       ${Object.keys(e.stores || {}).length ? `<p class="sh-delta">${esc(Object.entries(e.stores).filter(([k]) => !k.includes('Switch')).map(([k, v]) => `${resName(ctx, k)} ${v > 0 ? '+' : ''}${num(v)}`).join(' · '))}</p>` : ''}</div>`).join('') : `<p>${t('noLog')}</p>`}

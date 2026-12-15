@@ -220,3 +220,26 @@ test('every lair room is furnished: its set exists, its models and drawn pieces 
   assert.ok(items.some((x) => x.hint === '@cardtable') && items.some((x) => x.floor), 'a gaming table on a rug');
   A({ op: 'plan', do: 'name', id: Number(at.slice(2)), name: 'The back room' });
 });
+
+test('the Crew tab, its dialogs and the sheet’s crew part, in English and Italian', async () => {
+  const UI = await import('../js/crewui.js');
+  const { st, A, ctx } = lair({ seed: 'ui' });
+  for (const lang of ['en', 'it']) {
+    setLang(lang);
+    const free = UI.crewPanel(st, ctx(), { dm: true, me: 'dm' });
+    assert.ok(free.includes('data-crew="score"'), 'the master enters a score');
+    assert.ok(!UI.crewPanel(st, ctx(), { dm: false, me: 'c1' }).includes('data-crew="score"'), 'players wait for it');
+    const dlg = UI.scoreDialog(st, ctx());
+    assert.ok(dlg.includes('id="scGo"') && dlg.includes('id="scCancel"'), 'a way out');
+    for (const html of [free, dlg, UI.crewChips(st, ctx()), UI.crewSheet(st, ctx())]) assert.ok(!/undefined|NaN|\[object/.test(html), html.match(/.{40}(undefined|NaN|\[object).{40}/)?.[0]);
+  }
+  setLang('en');
+  A({ op: 'score', coin: 4, exposure: 4 });
+  const down = UI.crewPanel(st, ctx(), { dm: false, me: 'c1' });
+  assert.ok(down.includes('data-crew="activity" data-pc="c1"') && !down.includes('data-crew="activity" data-pc="c2"'), 'a player picks for their own scoundrel');
+  assert.ok(!down.includes('data-crew="end"'), 'only the master ends downtime');
+  const act = UI.activityDialog(st, ctx(), 'c1');
+  assert.ok(act.includes('id="acGo"') && act.includes('id="acCancel"'));
+  assert.match(UI.scorePreviewText(st, ctx(), { outcome: 'success', coin: 6, exposure: 6, killing: true, target_tier: 1 }), /Rep \+3 .* coin \+6 .* Heat \+8/);
+  assert.equal(UI.crewWhen(st), 'Downtime after score 1');
+});

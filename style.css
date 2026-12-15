@@ -578,3 +578,51 @@ button.pb-pick.on, button.pb-pick.on:hover:not(:disabled) { background: #2f6f8f;
   .pb-scrim { place-items: start center; }
   .pb-llm { padding: 6px 8px; }
 }
+
+/* A crew's lair (js/crewui.js): the Crew tab, its dialogs, the sheet's crew part. */
+.crew-head { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 4px 12px; margin: 2px 0 8px; }
+.crew-head > div { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; min-width: 0; }
+.crew-k { font-size: .7rem; text-transform: uppercase; letter-spacing: .05em; color: #6b5a40; min-width: 4.5em; }
+.crew-boxes { display: inline-flex; flex-wrap: wrap; gap: 2px; vertical-align: middle; }
+.crew-boxes i { width: 10px; height: 10px; border: 1px solid #8a7550; border-radius: 2px; background: #fffdf6; }
+.crew-boxes i.on { background: var(--moss); border-color: #3a5229; }
+.crew-boxes.heat i.on { background: #c8641e; border-color: #8a3f0c; }
+.crew-boxes.wanted i { border-radius: 50%; }
+.crew-boxes.wanted i.on { background: var(--bad); border-color: #6b1d17; }
+.crew-boxes.clock i.on { background: var(--gold); }
+.crew-now { border: 1px solid var(--line); border-radius: 12px; padding: 6px 10px; margin: 8px 0; background: #fffaf0; }
+.crew-now.on { border: 2px solid var(--gold); background: #fff8e6; }
+.crew-now h3 { margin-top: 4px !important; }
+.crew-pcs { display: flex; flex-direction: column; gap: 6px; }
+.crew-pc { display: flex; justify-content: space-between; align-items: center; gap: 8px; border: 1px solid var(--line); border-radius: 10px; padding: 6px 8px; background: var(--paper); flex-wrap: wrap; }
+.crew-pc-tools { display: flex; gap: 6px; flex-wrap: wrap; }
+.crew-last { margin: 2px 0 0; }
+.crew-pend b { font-size: .95rem; }
+.crew-sec { border-top: 1px solid var(--line); padding: 4px 0; }
+.crew-sec > summary { cursor: pointer; font-family: var(--title); font-weight: 700; padding: 6px 0; }
+.crew-card { border: 1px solid var(--line); border-radius: 10px; padding: 6px 8px; margin: 6px 0; background: var(--paper); }
+.crew-card.war { border-color: var(--bad); }
+.crew-line { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin: 3px 0; }
+.crew-line select { min-height: 28px; padding: 2px 6px; }
+.crew-vice input { width: 100%; }
+.crew-map { display: grid; gap: 4px; margin: 6px 0; }
+.crew-claim { border: 1px dashed var(--line); border-radius: 8px; padding: 4px; min-height: 64px; font-size: .74rem; display: flex; flex-direction: column; gap: 2px; overflow: hidden; background: #fbf6e8; }
+.crew-claim b { font-size: .78rem; }
+.crew-claim small { font-size: .66rem; line-height: 1.15; }
+.crew-claim.open { border-style: solid; }
+.crew-claim.held { border: 2px solid var(--moss); background: #eef4e4; }
+.crew-claim.lair { border: 2px solid var(--gold); background: #fff3cf; align-items: center; justify-content: center; text-align: center; }
+.crew-claim.none { border: none; background: none; }
+.crew-claim button { margin-top: auto; }
+.crew-form label { margin: 6px 0; }
+.crew-form select { width: 100%; }
+.crew-tags { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: center; }
+.crew-preview { border-left: 3px solid var(--gold); padding: 4px 8px; background: #fff8e6; font-size: .9rem; }
+.crew-c { display: inline-flex !important; gap: 4px; align-items: center; }
+@media (max-width: 520px) {
+  .crew-map { gap: 2px; }
+  .crew-claim { min-height: 52px; padding: 3px; }
+  .crew-claim small { display: none; }
+  .crew-claim b { font-size: .7rem; }
+  .crew-head { grid-template-columns: 1fr 1fr; }
+}

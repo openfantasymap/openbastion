@@ -58,7 +58,7 @@ export function lineText(l, state, ctx) {
     case 'repaired': return L(`${facName(ctx, l.type)} repaired.`, `${facName(ctx, l.type)} riparata.`);
     case 'took': return L(`${charName(state, l.to)} takes ${l.qty} × ${tr(ctx.cat.items[l.item])} (${num(l.value)} gp).`, `${charName(state, l.to)} prende ${l.qty} × ${tr(ctx.cat.items[l.item])} (${num(l.value)} mo).`);
     case 'deposit': return L(`${charName(state, l.by)} pays ${num(l.n)} gp into the treasury.`, `${charName(state, l.by)} versa ${num(l.n)} mo nel tesoro.`);
-    case 'advanced': return L(`${l.days} days pass.`, `Passano ${l.days} giorni.`);
+    case 'advanced': return ctx.crew ? L('The Dungeon Master ends downtime.', 'Il Master chiude la pausa.') : L(`${l.days} days pass.`, `Passano ${l.days} giorni.`);
     case 'settings': return L('The rules’ settings changed.', 'Cambiate le impostazioni delle regole.');
     case 'adjusted': return L(`The DM: ${amount(ctx, l.res, l.n)}${l.note ? ` (${l.note})` : ''}.`, `Il Master: ${amount(ctx, l.res, l.n)}${l.note ? ` (${l.note})` : ''}.`);
     case 'joinedParty': return L(`${l.name} joins the party.`, `${l.name} si unisce al gruppo.`);
