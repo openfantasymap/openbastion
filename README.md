@@ -127,6 +127,45 @@ construction time, costs of land and digging (off: a sandbox), the DM approving 
 and party play. The DM can also set the days in a turn and the surroundings (how dangerous the
 wilds are, how rich the village, how hungry the market).
 
+## One building
+
+A bastion can also be **one building** instead of countryside and cellars: choose "One building"
+when founding it (or open `?site=building`). Its site is a **blueprint**, a top-down grid of 5-foot
+squares, storey by storey from the cellar up:
+
+* **Draw** rooms (rectangles; "Add a part" makes L-shapes and merged rectangles), towers that rise
+  storey on storey, and open yards walled where they meet the outside; put doors, arches, windows
+  and gates on walls, and stairs where a room has another above it. Select a room to move it or drag
+  its handles; Undo steps back. Upper rooms stand over walled rooms; nothing overlaps. It works with
+  a mouse and with fingers, on a phone too.
+* **Give a room a use**: tap it, and its card lists the facilities of the active rules (shipped or
+  your group's own) that can stand there, each with the squares it needs: "needs 16 squares, this
+  room has 12". A room too small is refused, or allowed with a warning, as the rules say (the DM can
+  change it, menu › Settings). Drawing is planning and costs nothing; giving a use builds the room
+  with its facility, at the rules' costs and days (a plain room, a passage or a yard's wall can be
+  built on its own). Enlarging a facility is enlarging its room on the plan, with the cost shown
+  first.
+* **See it in 3D**: the building rises from the plan, in the manner of
+  [OpenInn](https://github.com/sirmmo/openinn): walls with thickness, floors per storey, gabled,
+  hipped or flat roofs with battlements, towers, a curtain wall and its gate, spiral stairs, and the
+  rooms furnished by their use (a forge has its anvil and hearth, a library its shelves, a barracks
+  its bunks...). The mapping from use to furniture is data (`data/furnishing.json`): a group's own
+  facility chooses a set by type, else by the words in its name, else a plain one. Styles: stone keep,
+  timber hall, dwarven hold, elven spire, desert fort, for the whole building or per wing (a room's
+  card). It shows the bastion's state: scaffolding while rooms are built, broken walls and rubble
+  after a raid, lit windows by night; "Look inside" cuts it open at a storey.
+* **Dwellings**: plans from watabou's [Dwellings](https://watabou.itch.io/dwellings) generator
+  (part of Procgen Arcana; "You can use plans created by the generator as you like", attribution
+  appreciated) import from its JSON export as a blueprint (menu), and the blueprint exports back to
+  that format.
+* **The sheet** prints a black-and-white plan of each storey, rooms named, with doors and stairs,
+  and the facility table as before.
+
+The plan is part of the bastion's state and changes only by commands, so an online party stays in
+step with the same fingerprint; turns, the rules (shipped and your own), the editor, the `World.*`
+ports (the gate room and the rooms with an outer wall) work as in the countryside. Old saves stay
+countryside.
+
 ## Playing alongside a campaign
 
 * **By in-game days.** The DM lets days pass when they pass in the campaign ("7 days pass"); the
@@ -174,6 +213,7 @@ sh tools/vendor.sh                             # refresh the copied code and mod
 | `js/paste.js`, `js/pastebox.js` | paste from your book: the general parser (cleanup, labels, dice and ranges, tables, layouts learned from the paste) and the paste box (split, labels, review, undo) |
 | `js/extract.js`, `js/openrouter.js`, `openrouter-callback.html` | the optional language-model reading through the user's own OpenRouter account: parts, instructions and schema, checks, the two readings; the OpenRouter client (PKCE sign-in, key in memory) and its callback page, from OpenColumns |
 | `js/views.js`, `js/main.js` | the two three.js views and the page |
+| `js/blueprint.js`, `js/building/` | one building: the blueprint's geometry and checks; the plan editor, the 3D building, furnishing by use (`data/furnishing.json`), and Dwellings JSON (ported from OpenInn) |
 | `js/dorf/`, `js/delve/` | copied from OpenDorf and OpenDelve (`tools/vendor.sh`) |
 | `js/glassbox/` | GlassBox's JavaScript port, its TOML reader and parameters, as OpenStrata carries them |
 | `js/realtime.js` | Lilienstern's realtime client |
@@ -199,7 +239,11 @@ answers checked against the schema (asked again once, then the reader on this de
 readings compared, a chapter cut into parts with progress and Cancel, the cost estimate and when to
 confirm it, no credit, rate limits, timeouts and a revoked key, and that the text then goes to
 OpenRouter only; saves bound to their rules by hash, a group's rules in an online room;
-and that the shipped rules and an old save go on exactly as before.
+and that the shipped rules and an old save go on exactly as before. One building: the blueprint's
+geometry (areas, L-shapes, overlaps refused, nothing floating, doors on shared walls, windows,
+gates and stairs between storeys), the size check against the rules (refused, warned), giving a room
+a use and enlarging it, a group's sizes in squares, furnishing by use, a Dwellings plan in and out,
+saves with the site and replays, an online room, raids, the sheet's storey plans, a host world.
 
 ## Credits
 
@@ -207,12 +251,15 @@ and that the shipped rules and an old save go on exactly as before.
   GlassBox's port from OpenStrata (by way of OpenColumns, GPL-3.0-or-later), the realtime client from
   Lilienstern (GPL-3.0-or-later); each copied file says where it came from.
 * SRD material: see below.
-* 3D models: KayKit Medieval Hexagon Pack, KayKit Dungeon Pack and KayKit Resource Bits by
+* 3D models: KayKit Medieval Hexagon Pack, KayKit Dungeon Pack (with its EXTRA pieces), KayKit RPG
+  Tools Bits and KayKit Resource Bits by
   [Kay Lousberg](https://www.kaylousberg.com), CC0; Modular Dungeon Kit, Modular Cave Kit, Mini
   Dungeon, Graveyard Kit, Nature Kit, Hexagon Kit, Pirate Kit, Survival Kit, Train Kit and Tower
   Defense Kit by [Kenney](https://kenney.nl), CC0 (licences in each folder of `models/`); Ultimate
   Modular Ruins Pack by [Quaternius](https://quaternius.com), CC0. KayKit's `banner_*` models are
   renamed `pennant_*`.
+* Dwellings JSON: the format of watabou's [Dwellings](https://watabou.itch.io/dwellings) (Procgen
+  Arcana); reading and writing it is ported from OpenInn.
 * [three.js](https://threejs.org), MIT (`vendor/three-LICENSE.txt`); openachievements, MIT or
   Apache-2.0; fonts Cinzel and Fredoka (OFL).
 

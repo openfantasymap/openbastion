@@ -713,3 +713,44 @@ that uses it to include; the game shows it (menu › About and credits) and prin
 > the Coast LLC, available at https://www.dndbeyond.com/srd. The SRD 5.2.1 is licensed under the
 > Creative Commons Attribution 4.0 International License, available at
 > https://creativecommons.org/licenses/by/4.0/legalcode.
+
+## One building
+
+A bastion founded as **one building** (`site = "building"`) has a blueprint instead of tiles and
+cellars (`js/blueprint.js`): rooms drawn in 5-foot squares on storeys from the cellar (-1) up, of
+three kinds (`room`, `tower`, `yard`), with doors, arches, windows, gates and stairs. Its rooms are
+the GlassBox places (`r:<id>`), joined by doors, arches, gates and stairs; the gate is the keep's
+room (else the first gate's, else the first outer door's); with a world host, `gate` is that room
+and `boundary` every room with an outer wall.
+
+What a package says about it, all optional:
+
+```toml
+# a facility of a catalogue
+squares = 12                       # the squares its room needs (default 9); also how many make one area
+rooms = ["room"]                   # the rooms it may stand in: room (walled, towers too), cellar, upper,
+                                   # tower, yard, any; [] for none (it needs land round it)
+furnish = "forge"                  # the furnishing set drawn in its room (data/furnishing.json)
+
+[engine]
+room_fit = "refuse"                # a room too small for its facility: refuse, warn or off
+room_cost_per_square = 2           # coin to raise a square (towers twice, yards half)
+room_days_per_square = 0.25        # days to raise a square
+
+# a bastion system
+[system]
+space_squares = 1                  # 5-ft squares per unit of a size's space (default 1)
+room_fit = "warn"
+```
+
+A bastion system's facility needs its size's `space` times `space_squares`; with no `rooms` it may
+stand in any room. Without `furnish`, a facility is furnished by the set whose `match` words are in
+its id or name, else plainly. The Dungeon Master may override `room_fit` (menu › Settings).
+
+New commands: `plan` with `do` = `room` (`s`, `kind`, `rects`, `name`), `shape` (`id`, `rects`),
+`remove` (`id`), `open` (`s`, `x`, `y`, `d`, `t`: door, arch, window, gate, or null), `stairs` (`s`,
+`x`, `y`, `on`), `style` (`style`, `id`), `name` (`id`, `name`) and `import` (`plan`, the DM's,
+before anything but the keep is built); `raise` (`rid`) builds a room with no facility; `build` at
+`r:<id>` raises the room with its facility; `enlarge` with `rects` grows a facility's room (and, in a
+system, its size when the room holds the next one); `settings` takes `fit`. Drawing is free; the
+plan is in the state, so every client of an online room has the same building and fingerprint.
