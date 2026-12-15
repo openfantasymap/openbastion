@@ -1768,7 +1768,9 @@ function enlargeRoom(state, ctx, f, cmd, by) {
   const has = new Set(after.map(([x, y]) => `${x},${y}`));
   if (!before.every(([x, y]) => has.has(`${x},${y}`))) fail('shrink', 'An enlarged room keeps all its squares');
   const added = after.length - before.length;
-  if (added <= 0) fail('same', 'Draw it bigger');
+  // A bastion system's facility whose room already holds its next size grows without new squares.
+  const holdsNext = !!ctx.sys?.sizes.length && !!nextSize(ctx, f) && after.length >= squaresNeeded(ctx, def, nextSize(ctx, f).id);
+  if (added < 0 || (added === 0 && !holdsNext)) fail('same', 'Draw it bigger');
   // Above it: a room may not stand over the new part's... (supports are checked below).
   const cost = { Coin: roomCost(ctx, room.kind, added) };
   let days = roomDays(ctx, room.kind, added);
