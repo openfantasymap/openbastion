@@ -27,6 +27,10 @@ import { sheetHTML } from './sheet.js';
 import { toSave, fromSave, storeSave, listSaves, loadStored, bindRules } from './saves.js';
 import { Party } from './party.js';
 import { Realtime, randomToken } from './realtime.js';
+import { TabulaBastion, deviceKeys, MODEL as TABULA_MODEL } from './tabula.js';
+import { createSignIn, CLIENT_ID, describe as describeToken } from './oidc.js';
+import { LiliensternHTTP, createParty as tabulaCreate, takeSeat as tabulaSeat, invite as tabulaInvite } from '../vendor/tabula/lilienstern.js';
+import { detectFormat } from '../vendor/tabula/projection.js';
 import { keepForOffline } from './install.js';
 
 const $ = (id) => document.getElementById(id);
@@ -91,6 +95,15 @@ const partyOn = () => !!ctx().toggles.party || !!party;
 
 async function act(cmd) {
   const c = { ...cmd, by: cmd.by || me() };
+  if (tab) {
+    // At a Tabula table: the master's commands go to the party log, a player's are proposed.
+    const pending = tab.request(c).then((r) => {
+      if (r && r.ok === false) toast(r.why || t('refuse'), 'bad', 5000);
+      return r;
+    }).catch((err) => { toast(err.message, 'bad', 6000); return { ok: false }; });
+    if (!tab.isMaster) { const r = await Promise.race([pending, new Promise((res) => setTimeout(() => res(null), 400))]); if (!r) toast(L('Sent to the master', 'Inviato al Master')); return r?.ok !== false; }
+    return (await pending)?.ok !== false;
+  }
   if (party) {
     const r = await party.request(c);
     if (r && r.ok === false) { toast(r.why || t('refuse'), 'bad'); return false; }
@@ -500,7 +513,7 @@ function ruleLabel(rule) {
 function panelParty() {
   const c = ctx();
   const chars = state.characters;
-  const who = `<label>${esc(t('playAs'))} <select id="sMe" ${party && !party.isDM ? 'disabled' : ''}><option value="dm">${esc(t('dm'))}</option>${chars.map((x) => `<option value="${x.id}" ${ui.me === x.id ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select></label>`;
+  const who = `<label>${esc(t('playAs'))} <select id="sMe" ${(party && !party.isDM) || (tab && !tab.isMaster) ? 'disabled' : ''}><option value="dm">${esc(t('dm'))}</option>${chars.map((x) => `<option value="${x.id}" ${ui.me === x.id ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select></label>`;
   const online = room
     ? `<div class="online"><b>${esc(t('online', { code: room.code }))}</b> · ${esc(party.isDM ? t('dm') : party.character ? charName(state, party.character) : getLang() === 'it' ? 'osservi' : 'watching')}
         ${!party.isDM && !party.character ? `<div class="advance"><button class="primary" id="bPick">${esc(t('playAs'))}…</button></div>` : ''}
@@ -518,7 +531,8 @@ function panelParty() {
     ${isDM() ? `<div class="advance"><input id="iChar" placeholder="${getLang() === 'it' ? 'Nome del personaggio' : 'Character name'}" maxlength="40"><button id="bAddChar">+</button></div>` : ''}
     <h3>${getLang() === 'it' ? 'Versa oro nel tesoro' : 'Pay gold into the treasury'}</h3>
     <div class="advance"><input id="iDeposit" type="number" min="1" value="100" inputmode="numeric"><button id="bDeposit">${esc(t('gp'))} →</button></div>
-    <h3>${esc(t('party'))}: online</h3>${online}`;
+    ${tab ? '' : `<h3>${esc(t('party'))}: online</h3>${online}`}
+    ${panelTabula()}`;
 }
 
 // ---- Facility card
@@ -697,7 +711,7 @@ function wirePanel() {
   p.querySelectorAll('[data-open]').forEach((b) => { b.onclick = () => openFacility(b.dataset.open); });
   p.querySelectorAll('[data-recruit]').forEach((b) => { b.onclick = () => act({ op: 'recruit', kind: b.dataset.recruit }); });
   p.querySelectorAll('[data-release]').forEach((b) => { b.onclick = () => { const d = Object.values(state.defenders).filter((x) => x.kind === b.dataset.release).pop(); if (d) act({ op: 'release', did: d.id }); }; });
-  p.querySelectorAll('[data-take]').forEach((s) => { s.onchange = () => { if (s.value) act({ op: 'take', item: s.value, qty: 1 }); }; });
+  p.querySelectorAll('[data-take]').forEach((s) => { s.onchange = () => { if (!s.value) return; if (tab?.isMaster) pickRecipient(s.value); else act({ op: 'take', item: s.value, qty: 1 }); }; });
   p.querySelectorAll('[data-days]').forEach((b) => { b.onclick = () => act({ op: 'advance', days: Number(b.dataset.days) }); });
   if ($('bDays')) $('bDays').onclick = () => act({ op: 'advance', days: Number($('iDays').value) });
   p.querySelectorAll('[data-answer]').forEach((b) => { b.onclick = () => act({ op: 'answer', pid: b.dataset.answer, decision: b.dataset.decision }); });
@@ -719,6 +733,7 @@ function wirePanel() {
   if ($('bOffer')) $('bOffer').onclick = () => party.offer().then(() => toast(t('done')));
   p.querySelectorAll('[data-held]').forEach((b) => { b.onclick = () => { party.decide(b.dataset.held, !!b.dataset.yes); render(); }; });
   p.querySelectorAll('[data-adopt]').forEach((b) => { b.onclick = () => party.adopt(Number(b.dataset.adopt)); });
+  wireTabula(p);
 }
 
 function wireCard() {
@@ -1196,6 +1211,7 @@ function openMenu() {
     <button id="mSettings">${esc(t('settings'))}</button>
     <button id="mRules">${esc(t('rules'))}</button>
     <button id="mLocation">${esc(t('location'))}</button>
+    <button id="mTabula">${L('Party: connect to a Tabula table', 'Gruppo: collegati a un tavolo Tabula')}</button>
     ${isBuilding() ? `<button id="mDwIn">${L('Import a Dwellings plan', 'Importa una pianta di Dwellings')}</button><button id="mDwOut">${L('Export the plan for Dwellings', 'Esporta la pianta per Dwellings')}</button>` : ''}
     <button id="mHelp">${esc(t('help'))}</button>
     <button id="mAch">${esc(t('achievements'))}</button>
@@ -1216,6 +1232,7 @@ function openMenu() {
   if ($('mDwOut')) $('mDwOut').onclick = () => { download(`${state.name.replace(/[^\w-]+/g, '_')}.dwellings.json`, JSON.stringify(exportDwellings(state.plan, (r) => roomName(r)), null, 1)); toast(L('Exported in the format of watabou’s Dwellings', 'Esportata nel formato di Dwellings di watabou')); };
   $('mRules').onclick = openRules;
   $('mLocation').onclick = openLocation;
+  $('mTabula').onclick = openTabula;
   $('mHelp').onclick = () => openHelp(isBuilding() ? 'helpSite' : null);
   $('mAch').onclick = () => { closeModal(); window.openachievements?.toggleList(); };
   $('mAbout').onclick = openAbout;
@@ -1576,6 +1593,254 @@ function leaveRoom() {
   room = null;
   ui.me = DM;
   render();
+}
+
+// ---------------------------------------------------------------------------------------------
+// Tabula: the bastion at a table (js/tabula.js). The party's log lives on a Lilienstern server;
+// the bastion is a holding of the party, the replay of the log, the same in every OpenBastion at
+// the table. An additional mode: the online rooms above work as before.
+
+const TABULA_SERVER = 'https://lilienstern.fantasymaps.org';
+const signIn = createSignIn({ clientId: params.get('oidc_client') || CLIENT_ID, callbackUrl: new URL('oidc-callback.html', location.href).href });
+let tab = null;
+let tabModel = null;
+const tabUi = { notes: [], invite: null, busy: false };
+const tabulaShown = () => store.get('openbastion.tabula.show') !== 'off';
+const tabSwitch = (k) => store.get(`openbastion.tabula.${k}`) !== 'off';
+const tabServer = () => params.get('tabula') || store.get('openbastion.tabula.server') || TABULA_SERVER;
+const sheetKey = (pid) => `openbastion.tabula.sheet.${pid}`;
+
+async function tabulaModel() {
+  tabModel ||= JSON.parse(await readText('vendor/tabula/models/dnd-5.2/model.json'));
+  return tabModel;
+}
+
+/** Joins table `pid` on server `url` with the signed-in user's token. */
+async function startTabula({ url = tabServer(), pid }) {
+  if (!signIn.token) throw new Error(L('Sign in first', 'Prima accedi'));
+  const model = await tabulaModel();
+  const http = new LiliensternHTTP({ url, token: () => signIn.token });
+  const me = await http.raw('GET', '/me');
+  if (me.status !== 200) throw new Error(me.body?.why || `${me.status}`);
+  const party = await http.raw('GET', `/parties/${encodeURIComponent(pid)}`);
+  if (party.status !== 200) throw new Error(party.body?.why || `${party.status}`);
+  if (party.body.model !== TABULA_MODEL) throw new Error(L(`This table plays ${party.body.model}: a bastion is a holding of a fifth-edition (dnd-5.2) table`, `Questo tavolo gioca a ${party.body.model}: un bastione è un possedimento di un tavolo di quinta edizione (dnd-5.2)`));
+  const user = me.body.user;
+  const keys = await deviceKeys(store, user);
+  let sheets = null;
+  try { const k = JSON.parse(store.get(sheetKey(pid)) || 'null'); if (k) sheets = { [k.cid]: { format: k.format, rev: k.rev, data: k.data } }; } catch { /* none kept */ }
+  if (room) leaveRoom();
+  stopTabula();
+  const b = new TabulaBastion({
+    table: { url, token: () => signIn.token, pid, model, packages: {}, keys, sheets, peerToken: token(), name: user, onLog: (e) => console.warn(e) },
+    model, ctxFor,
+    onState: (s) => { forget(); state = s; lastTurns = state.log.length; enterSite(); syncViews({ animate: false }); frameView(); save(); render(); },
+    onChange: (x) => changed(x),
+    onNotice: tabulaNotice,
+    opts: { autoAccept: () => !(state && ctx().toggles.approve), autoPatches: () => tabSwitch('patches'), reports: () => tabSwitch('reports') },
+  });
+  tab = b;
+  try { await b.connect(); } catch (err) { tab = null; throw err; }
+  store.set('openbastion.tabula.server', url);
+  store.set('openbastion.tabula.last', pid);
+  ui.me = b.isMaster ? DM : (b.character?.id || 'watch');
+  ui.tab = 'party';
+  tally('online');
+  refreshNotes();
+  render();
+  return b;
+}
+
+function stopTabula() {
+  if (!tab) return;
+  tab.close();
+  tab = null;
+  tabUi.invite = null;
+  tabUi.notes = [];
+  ui.me = DM;
+  render();
+}
+
+function tabulaNotice(n) {
+  if (!tab?.live) return;
+  if (n.t === 'report' && !n.ok) toast(L('This bastion differs from the master\'s report: the rules may differ', 'Questo bastione non corrisponde al rapporto del Master: forse le regole sono diverse'), 'bad', 7000);
+  if (n.t === 'rules') toast(L('The master\'s bastion runs other rules than yours', 'Il bastione del Master usa regole diverse dalle tue'), 'bad', 7000);
+  if (n.t === 'refused' && tab.isMaster) toast(n.why, 'bad');
+  if (n.t === 'error') toast(n.message, 'bad', 6000);
+  if (n.t === 'handout') refreshNotes();
+  if (ui.tab === 'party') render();
+}
+
+async function refreshNotes() {
+  if (!tab) return;
+  try { tabUi.notes = await tab.readHandouts(); } catch { /* later */ }
+  if (ui.tab === 'party') render();
+}
+
+/** (Master) Whom a good from the stocks goes to: a character at the table. */
+function pickRecipient(item) {
+  const seats = tab.st.seats.filter((s) => s.character);
+  modal(`<h2>${L('Send it to…', 'Mandalo a…')}</h2>
+    <p class="small">${L('It leaves the stocks for the character, and reaches their sheet when their player\'s device holds it.', 'Esce dalle scorte verso il personaggio e arriva sulla sua scheda quando il dispositivo del giocatore la tiene.')}</p>
+    <div class="saves">${seats.map((s) => `<button data-to="${esc(s.character.id)}"><b>${esc(s.character.name || s.character.id)}</b> <small>(${esc(s.user)})</small></button>`).join('') || `<p class="small">${L('Nobody sits at the table yet.', 'Al tavolo non siede ancora nessuno.')}</p>`}</div>
+    <div class="row"><button id="tPickCancel">${esc(t('cancel'))}</button></div>`);
+  $('tPickCancel').onclick = closeModal;
+  $('modalBody').querySelectorAll('[data-to]').forEach((x) => { x.onclick = () => { closeModal(); act({ op: 'take', item, qty: 1, to: x.dataset.to }); }; });
+}
+
+function panelTabula() {
+  if (!tab) {
+    if (!tabulaShown()) return '';
+    return `<h3>Tabula</h3><p class="small">${L('Bring the bastion to your group\'s Tabula table: the master\'s time runs its turns, players order their facilities from their own devices, and goods reach the characters\' sheets.', 'Porta il bastione al tavolo Tabula del gruppo: il tempo del Master ne fa girare i turni, i giocatori danno ordini dai loro dispositivi e le merci arrivano sulle schede dei personaggi.')}</p>
+      <div class="advance"><button id="bTabula">${L('Connect to a Tabula table', 'Collegati a un tavolo Tabula')}</button></div>`;
+  }
+  const st = tab.st;
+  const now = st.calendar?.now || { t: {} };
+  const you = tab.isMaster ? L('you are the master', 'sei il Master') : tab.character ? L(`you play ${tab.character.name || tab.character.id} (seat ${tab.seat})`, `giochi ${tab.character.name || tab.character.id} (posto ${tab.seat})`) : L('you watch', 'guardi');
+  const seats = st.seats.map((s) => `<div class="char"><b>${esc(s.character?.name || s.character?.id || '—')}</b> <small>${esc(s.user)} · ${esc(s.seat)}</small></div>`).join('') || '<p class="small">—</p>';
+  const proj = tab.projection();
+  const sheet = tab.role === 'player' ? `<h4>${L('Your character\'s sheet', 'La scheda del tuo personaggio')}</h4>
+    ${proj ? `<p class="small tab-sheet"><b>${esc(proj.name)}</b>${proj.currencies ? ` · ${esc(Object.entries(proj.currencies).filter(([, v]) => v).map(([k, v]) => `${v} ${k}`).join(', '))}` : ''}</p>
+      <div class="list tab-inv">${(proj.inventory || []).map((i) => `<div class="stock">${esc(i.name)} <b>×${num(i.qty)}</b></div>`).join('')}</div>` : `<p class="small">${L('Load your character\'s sheet (a Foundry or Roll20 export) and what the bastion sends you is written on it.', 'Carica la scheda del tuo personaggio (un export di Foundry o Roll20) e ciò che il bastione ti manda vi viene scritto.')}</p>`}
+    <div class="advance"><label class="file">${L('Load a sheet', 'Carica una scheda')} <input type="file" id="fTabSheet" accept=".json,application/json"></label></div>` : '';
+  const held = tab.isMaster ? tab.held() : [];
+  const master = tab.isMaster ? `
+    ${tab.holding ? '' : `<div class="advance"><button class="primary" id="bTabAttach">${L('Bring a new bastion to this table', 'Porta un nuovo bastione a questo tavolo')}</button></div><p class="small">${L('It starts with this bastion\'s preset and switches, and the table\'s characters.', 'Parte con la preimpostazione e gli interruttori di questo bastione, e i personaggi del tavolo.')}</p>`}
+    <div class="advance"><button id="bTabInvite">${L('Invite a player', 'Invita un giocatore')}</button></div>
+    ${tabUi.invite ? `<p class="small">${L('Give this code to the player (it works once):', 'Dai questo codice al giocatore (vale una volta):')} <code id="tabInviteCode">${esc(tabUi.invite)}</code> <button id="bTabCopy">${L('Copy', 'Copia')}</button></p>` : ''}
+    ${held.length ? `<h4>${esc(t('held'))}</h4>${held.map((h) => `<div class="held"><span>${esc(st.seats.find((x) => x.seat === h.from.seat)?.character?.name || h.from.user)}: ${esc(h.body.order.op)} ${esc(h.body.order.type || h.body.order.order || '')}</span><button data-tabheld="${esc(h.id)}" data-yes="1">${esc(t('approve'))}</button><button data-tabheld="${esc(h.id)}" data-yes="">${esc(t('refuse'))}</button></div>`).join('')}` : ''}
+    <h4>${L('A sealed note', 'Un biglietto sigillato')}</h4>
+    <div class="advance"><select id="tNoteSeat">${st.seats.map((s) => `<option value="${esc(s.seat)}">${esc(s.character?.name || s.seat)}</option>`).join('')}</select><input id="tNoteTitle" maxlength="200" placeholder="${L('Title', 'Titolo')}"></div>
+    <textarea id="tNoteText" rows="2" maxlength="4000" placeholder="${L('Only that player (and you) can read it', 'Solo quel giocatore (e tu) può leggerlo')}"></textarea>
+    <div class="advance"><button id="bTabNote" ${st.seats.length ? '' : 'disabled'}>${L('Seal and send', 'Sigilla e manda')}</button></div>
+    <label class="toggle"><input type="checkbox" data-tabsw="patches" ${tabSwitch('patches') ? 'checked' : ''}><span><b>${L('Accept the sheet patches after my transfers', 'Accetta le modifiche alle schede dopo i miei trasferimenti')}</b></span></label>
+    <label class="toggle"><input type="checkbox" data-tabsw="reports" ${tabSwitch('reports') ? 'checked' : ''}><span><b>${L('Report the bastion after each advance', 'Fai rapporto del bastione dopo ogni avanzamento')}</b></span></label>
+    <p class="small">${L('Players\' orders are accepted at once unless the bastion\'s "approve" switch is on (Settings).', 'Gli ordini dei giocatori sono accettati subito, a meno che l\'interruttore "approva" del bastione sia acceso (Impostazioni).')}</p>` : '';
+  const notes = tabUi.notes.length ? `<h4>${L('Handouts', 'Documenti')}</h4>${tabUi.notes.map((n) => `<div class="tab-note"><b>${esc(n.title)}</b>${n.sealed ? ' 🔒' : ''}<br>${n.text !== undefined ? `<span>${esc(n.text)}</span>` : `<small>${L('sealed for someone else', 'sigillato per qualcun altro')}</small>`}</div>`).join('')}` : '';
+  return `<h3>Tabula: ${esc(st.party.name || tab.table.pid)}</h3>
+    <div class="online"><p class="small"><b>${esc(you)}</b> · ${L('table time', 'tempo del tavolo')}: ${esc(Object.entries(now.t || {}).map(([k, v]) => `${k} ${v}`).join(', ') || '—')}${now.phase ? ` (${esc(now.phase)})` : ''} · ${L('log', 'registro')} ${st.rev}${tab.table.offline ? ` · ${L('offline', 'non in linea')}` : ''}</p>
+    ${tab.holding ? '' : tab.isMaster ? '' : `<p class="small">${L('The master has not brought a bastion to this table yet.', 'Il Master non ha ancora portato un bastione a questo tavolo.')}</p>`}
+    <h4>${L('At the table', 'Al tavolo')}</h4><div class="chars">${seats}</div>
+    ${master}${sheet}${notes}
+    <div class="advance"><button id="bTabLeave">${L('Leave the table', 'Lascia il tavolo')}</button></div></div>`;
+}
+
+function wireTabula(p) {
+  if ($('bTabula')) $('bTabula').onclick = openTabula;
+  if (!tab) return;
+  if ($('bTabLeave')) $('bTabLeave').onclick = () => { stopTabula(); toast(L('You left the table: the bastion stays in your saves', 'Hai lasciato il tavolo: il bastione resta nei tuoi salvataggi')); };
+  if ($('bTabAttach')) $('bTabAttach').onclick = async () => {
+    try {
+      const fresh = createBastion(ctx(), { seed: String(Math.floor(Math.random() * 1e9)), name: state.name, preset: state.settings.preset, toggles: state.settings.toggles, params: state.settings.params, turnDays: state.settings.turnDays });
+      await tab.attach(fresh, ctx());
+    } catch (err) { toast(err.message, 'bad', 6000); }
+  };
+  if ($('bTabInvite')) $('bTabInvite').onclick = async () => {
+    try { tabUi.invite = (await tabulaInvite({ url: tab.table.http.url, token: () => signIn.token, pid: tab.table.pid })).invite; render(); } catch (err) { toast(err.message, 'bad'); }
+  };
+  if ($('bTabCopy')) $('bTabCopy').onclick = () => copy(tabUi.invite);
+  p.querySelectorAll('[data-tabheld]').forEach((b) => { b.onclick = () => tab.decide(b.dataset.tabheld, !!b.dataset.yes).catch((err) => toast(err.message, 'bad')); });
+  p.querySelectorAll('[data-tabsw]').forEach((x) => { x.onchange = () => store.set(`openbastion.tabula.${x.dataset.tabsw}`, x.checked ? 'on' : 'off'); });
+  if ($('bTabNote')) $('bTabNote').onclick = async () => {
+    const text = $('tNoteText').value.trim();
+    if (!text) return;
+    try { await tab.sealNote($('tNoteSeat').value, $('tNoteTitle').value.trim() || L('A note', 'Un biglietto'), text); toast(L('Sealed and sent', 'Sigillato e mandato')); refreshNotes(); } catch (err) { toast(err.message, 'bad', 6000); }
+  };
+  if ($('fTabSheet')) $('fTabSheet').onchange = async (e) => {
+    const f = e.target.files[0];
+    if (!f) return;
+    try { await loadSheet(JSON.parse(await f.text())); } catch (err) { toast(err.message, 'bad', 6000); }
+  };
+}
+
+/** A player's own character sheet, kept on this device: the table is told its format, and the log is folded again with it. */
+async function loadSheet(data) {
+  const model = await tabulaModel();
+  const fmt = detectFormat(model, data);
+  if (!fmt) throw new Error(L('Not a sheet OpenBastion can read (a Foundry dnd5e actor or a Roll20 5th Edition character)', 'Non è una scheda che OpenBastion sa leggere (un attore Foundry dnd5e o un personaggio Roll20 di quinta edizione)'));
+  const c = tab.character;
+  const http = new LiliensternHTTP({ url: tab.table.http.url, token: () => signIn.token });
+  const r = await http.raw('PUT', `/parties/${tab.table.pid}/seats/${tab.seat}`, { character: { id: c.id, format: fmt.id, rev: c.rev || 0, name: String(data.name || c.name || c.id).slice(0, 300) } });
+  if (r.status !== 200) throw new Error(r.body?.why || `${r.status}`);
+  const rev = r.body.entry.body.seats.find((x) => x.seat === tab.seat).character.rev;
+  store.set(sheetKey(tab.table.pid), JSON.stringify({ cid: c.id, format: fmt.id, rev, data }));
+  const pid = tab.table.pid;
+  await startTabula({ url: tab.table.http.url, pid });
+  toast(L('The sheet is loaded', 'Scheda caricata'));
+}
+
+/** Menu › Party › Connect to a Tabula table. */
+function openTabula() {
+  const tok = signIn.token;
+  const who = tok ? describeToken(tok) : null;
+  const err = (m) => { const el = $('tErr'); if (el) { el.textContent = m; el.hidden = !m; } };
+  const busy = async (fn) => {
+    if (tabUi.busy) return;
+    tabUi.busy = true;
+    err('');
+    try { await fn(); } catch (e) { err(e.message || String(e)); } finally { tabUi.busy = false; }
+  };
+  modal(`<h2>${L('A Tabula table', 'Un tavolo Tabula')}</h2>
+    <p class="small">${L('Tabula is a shared table for your group\'s apps: one log of the party, kept on a Lilienstern server. Here the bastion becomes a holding of the party: the master\'s time runs its turns, players order their own facilities, goods go to the characters.', 'Tabula è un tavolo condiviso per le app del gruppo: un registro del gruppo, tenuto su un server Lilienstern. Qui il bastione diventa un possedimento del gruppo: il tempo del Master ne fa girare i turni, i giocatori danno ordini alle loro strutture, le merci vanno ai personaggi.')}</p>
+    ${tab ? `<p><b>${L('Connected to', 'Collegato a')} ${esc(tab.st.party.name || tab.table.pid)}</b></p><div class="row"><button id="tLeave">${L('Leave the table', 'Lascia il tavolo')}</button><button id="tClose">${esc(t('cancel'))}</button></div>` : `
+    <label>${L('Server', 'Server')} <input id="tServer" value="${esc(tabServer())}" spellcheck="false"></label>
+    <fieldset><legend>${L('Who you are', 'Chi sei')}</legend>
+      <p class="small" id="tWho">${who ? `${L('Signed in as', 'Accesso come')} <b>${esc(who.user)}</b>${who.unsigned ? ` <span class="warn">(${L('an unsigned test token', 'un token di prova non firmato')})</span>` : ''}` : L('Not signed in.', 'Non hai fatto l\'accesso.')}</p>
+      <div class="advance"><button id="tSignIn" ${signIn.configured ? '' : 'disabled'}>${L('Sign in with fantasymaps.org', 'Accedi con fantasymaps.org')}</button>${who ? `<button id="tSignOut">${L('Sign out', 'Esci')}</button>` : ''}</div>
+      ${signIn.configured ? '' : `<p class="small">${L('Sign-in is not set up for this page yet: paste a token from your group\'s identity provider.', 'L\'accesso non è ancora configurato per questa pagina: incolla un token del fornitore di identità del gruppo.')}</p>`}
+      <details ${signIn.configured ? '' : 'open'}><summary>${L('Paste a token', 'Incolla un token')}</summary>
+        <textarea id="tToken" rows="2" spellcheck="false" placeholder="eyJ…"></textarea>
+        <div class="advance"><button id="tUseToken">${L('Use this token', 'Usa questo token')}</button></div></details>
+    </fieldset>
+    <fieldset ${who ? '' : 'disabled'}><legend>${L('The table', 'Il tavolo')}</legend>
+      <div class="advance"><input id="tName" maxlength="120" placeholder="${L('A new table\'s name', 'Nome di un nuovo tavolo')}"><button id="tCreate">${L('Create a table (you are its master)', 'Crea un tavolo (ne sei il Master)')}</button></div>
+      <div class="advance"><input id="tPid" maxlength="64" placeholder="${L('A table you sit at (its id)', 'Un tavolo a cui siedi (il suo id)')}" value="${esc(store.get('openbastion.tabula.last') || '')}" spellcheck="false"><button id="tOpen">${L('Open it', 'Aprilo')}</button></div>
+      <div class="advance"><input id="tInvite" maxlength="140" placeholder="${L('An invitation code', 'Un codice d\'invito')}" spellcheck="false"><input id="tChar" maxlength="60" placeholder="${L('Your character\'s name', 'Nome del tuo personaggio')}"></div>
+      <div class="advance"><label class="file">${L('Its sheet (optional)', 'La sua scheda (facoltativa)')} <input type="file" id="tSheet" accept=".json,application/json"></label><button id="tJoin">${L('Take the seat', 'Prendi il posto')}</button></div>
+    </fieldset>
+    <p class="warn" id="tErr" hidden></p>
+    <label class="toggle"><input type="checkbox" id="tShow" ${tabulaShown() ? 'checked' : ''}><span><b>${L('Show Tabula in the Party tab', 'Mostra Tabula nella scheda Gruppo')}</b></span></label>
+    <div class="row"><button id="tClose">${esc(t('cancel'))}</button></div>`}`);
+  $('tClose').onclick = closeModal;
+  if (tab) { $('tLeave').onclick = () => { closeModal(); stopTabula(); }; return; }
+  const url = () => $('tServer').value.trim().replace(/\/+$/, '') || TABULA_SERVER;
+  $('tShow').onchange = (e) => { store.set('openbastion.tabula.show', e.target.checked ? 'on' : 'off'); render(); };
+  $('tSignIn').onclick = () => busy(async () => { await signIn.signIn(); openTabula(); });
+  if ($('tSignOut')) $('tSignOut').onclick = () => { signIn.signOut(); openTabula(); };
+  $('tUseToken').onclick = () => {
+    const v = $('tToken').value.trim();
+    const d = describeToken(v);
+    if (!d || !d.user) { err(L('That is not a token', 'Questo non è un token')); return; }
+    if (!d.valid) { err(L('That token has expired', 'Quel token è scaduto')); return; }
+    signIn.token = v;
+    openTabula();
+  };
+  const join = (pid) => startTabula({ url: url(), pid }).then(() => { closeModal(); toast(L('At the table', 'Al tavolo')); });
+  $('tCreate').onclick = () => busy(async () => {
+    const name = $('tName').value.trim() || state.name;
+    const p = await tabulaCreate({ url: url(), token: () => signIn.token, name, model: TABULA_MODEL, ruleset: 'dnd5e' });
+    await join(p.id);
+  });
+  $('tOpen').onclick = () => busy(async () => { const pid = $('tPid').value.trim(); if (pid) await join(pid); });
+  $('tJoin').onclick = () => busy(async () => {
+    const code = $('tInvite').value.trim();
+    if (!code.includes('~')) throw new Error(L('An invitation code looks like table~secret', 'Un codice d\'invito ha la forma tavolo~segreto'));
+    const pid = code.split('~')[0];
+    let data = null;
+    let format = 'openbastion:character';
+    const f = $('tSheet').files[0];
+    if (f) {
+      data = JSON.parse(await f.text());
+      const fmt = detectFormat(await tabulaModel(), data);
+      if (!fmt) throw new Error(L('Not a sheet OpenBastion can read', 'Non è una scheda che OpenBastion sa leggere'));
+      format = fmt.id;
+    }
+    const name = ($('tChar').value.trim() || data?.name || L('My character', 'Il mio personaggio')).slice(0, 60);
+    const cid = `c-${Array.from(crypto.getRandomValues(new Uint8Array(6)), (b) => (b % 36).toString(36)).join('')}`;
+    await tabulaSeat({ url: url(), token: () => signIn.token, invite: code, character: { id: cid, format, rev: 0, name } });
+    if (data) store.set(sheetKey(pid), JSON.stringify({ cid, format, rev: 0, data }));
+    await join(pid);
+  });
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -2108,7 +2373,7 @@ async function boot() {
   if ((!saved || (siteWanted() === 'building' && saved.state.site !== 'building')) && !join) welcome();
   void opened;
   window.__openbastion = {
-    get state() { return state; }, get ctx() { return ctx(); }, get ui() { return ui; }, get party() { return party; },
+    get state() { return state; }, get ctx() { return ctx(); }, get ui() { return ui; }, get party() { return party; }, get tabula() { return tab; }, openTabula, startTabula, stopTabula, signIn,
     screenOf: (key) => views.screenOf(key, state), dock: () => $('dock').getBoundingClientRect(),
     act, switchView, setMode, placeAt, tapAt, openFacility, printSheet, views, fingerprint: () => fingerprint(state), render, newBastion, welcome, openMenu, openSettings, openRules, applyRules, importRules, startParty, joinRoom, openRoom, aboveSpots, belowSpots, selectPlace: (key) => { ui.card = key; render(); },
     get library() { return LIB; }, get custom() { return CUSTOM; }, editRules, useSaved, sheet: () => sheetHTML(state, ctx()),

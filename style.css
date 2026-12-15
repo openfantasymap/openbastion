@@ -132,6 +132,13 @@ button.mini { min-height: 0; padding: 0 8px; line-height: 1.4; }
 details summary { cursor: pointer; font-size: .82rem; color: #5b4a35; }
 .chars .char { display: flex; gap: 6px; align-items: center; padding: 3px 0; }
 .held { display: flex; gap: 6px; align-items: center; margin: 4px 0; }
+/* Tabula: the bastion at a table */
+.tab-note { margin: 4px 0; padding: 4px 8px; border-left: 3px solid var(--gold); background: var(--paper2); border-radius: 4px; font-size: .9rem; }
+.tab-inv { display: flex; flex-wrap: wrap; gap: 2px 12px; }
+.online textarea, .dialog textarea { width: 100%; font: inherit; }
+label.file input[type=file] { max-width: 14em; font-size: .8rem; }
+.dialog fieldset .advance input:not([type=file]) { flex: 1 1 12em; min-width: 0; }
+.dialog fieldset .advance button { flex: none; }
 
 /* ---- facility card */
 .sheet-card { position: fixed; z-index: 12; right: 10px; top: 168px; bottom: calc(var(--dock-h) + 10px); width: min(400px, calc(100vw - 20px)); overflow-y: auto; background: var(--paper); border: 1px solid var(--line); border-radius: 14px; box-shadow: var(--shadow); padding: 0 12px 12px; }

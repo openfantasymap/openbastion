@@ -180,6 +180,25 @@ countryside.
   open a new room from their save at any time and everyone catches up from it; a player whose copy
   is newer can offer it to the DM, who may adopt it. Every client applies the same commands in the
   same order and checks a fingerprint after each, asking the DM for a fresh copy if it ever differs.
+* **At a Tabula table.** [Tabula](https://github.com/openfantasymap/table-protocol) is a shared
+  table protocol: one log of the party, kept on a Lilienstern server, that the group's apps (a
+  character sheet, a transcriber, a virtual tabletop, this game) all read and write. Menu › Party:
+  connect to a Tabula table (or the Party tab): sign in, then create a table (you are its master),
+  open one you sit at, or take a seat with the master's invitation (with your character's sheet, a
+  Foundry or Roll20 fifth-edition export, if you like). The master brings a new bastion to the
+  table; from then on it is a **holding of the party** whose state is the replay of the log: the
+  master's time at the table runs its turns (a week is seven days), the master's commands are
+  orders in the log, players order their own facilities from their own devices (proposed, and
+  accepted at once unless the bastion's "approve" switch is on), after each advance the master's
+  OpenBastion reports the bastion's fingerprint and every other one checks it, goods and coin go to
+  characters as transfers, and a player's device that holds the character's sheet writes them
+  there. Sealed notes reach only their seat (the server only ever has the ciphertext). Every part
+  is switchable: the Tabula section of the Party tab (the dialog's "Show Tabula"), the master's
+  acceptance of the sheet patches after its transfers, and the reports. The online rooms above are
+  unchanged; a table is an additional mode. Signing in uses the group's identity provider (AOTM's,
+  auth.fantasymaps.org) once OpenBastion has an OIDC client there (`CLIENT_ID` in `js/oidc.js`,
+  or `?oidc_client=`, with `oidc-callback.html` as its redirect URI); until then a token can be
+  pasted. `?tabula=<server URL>` uses another Lilienstern server.
 * **On paper.** Menu › Print the bastion sheet: one page with pictures of both levels, the
   facilities, hirelings, stores, defenders and defence, what waits, the rules and the attribution,
   then the turn log. It is laid out for black and white; the browser's print saves it as a PDF.
@@ -196,6 +215,8 @@ python3 -m http.server 8000                    # then open http://localhost:8000
 docker run --rm -u $(id -u):$(id -g) -v $PWD:/w -w /w node:22-slim npm test
 docker run --rm -v $PWD:/w -w /w node:22-slim node tools/balance.mjs --seeds 10 --turns 72
 sh tools/vendor.sh                             # refresh the copied code and models
+sh tools/vendor-tabula.sh                      # refresh Tabula's library (vendor/tabula) from table-protocol
+LIL_BIN=/path/to/lilienstern-server npm test   # also the Tabula round trip against a real server (mount it into the container)
 ```
 
 | Path | What |
@@ -217,6 +238,8 @@ sh tools/vendor.sh                             # refresh the copied code and mod
 | `js/dorf/`, `js/delve/` | copied from OpenDorf and OpenDelve (`tools/vendor.sh`) |
 | `js/glassbox/` | GlassBox's JavaScript port, its TOML reader and parameters, as OpenStrata carries them |
 | `js/realtime.js` | Lilienstern's realtime client |
+| `js/tabula.js`, `js/oidc.js`, `oidc-callback.html` | a bastion at a Tabula table: the bastion as the replay of the party log, the master's reports, decisions and transfers, a player's sheet; signing in (OIDC with PKCE) and its callback page |
+| `vendor/tabula/` | Tabula's reference library and the `dnd-5.2` model, copied from table-protocol (its README says which commit) |
 | `tests/glassbox/`, `tools/glassbox-conformance/` | GlassBox's conformance scenarios, and the runner that checks them against the crate |
 | `tools/balance.mjs` | bots run bastions for months at each preset and report coin, goods, events and losses |
 
@@ -225,7 +248,9 @@ with file and line, missing requirements, clashes); days and turns; orders and p
 switches, enlarging, digging; permissions; replaying a history; events and attacks from the seed
 and the plain sum of an attack; questions and their defaults; saves and export; online play over a
 mock room (a DM and two players, forged commits ignored, a late joiner, approval, a room reopened
-from a save); the printable sheet in both languages; a bastion inside a host world; and GlassBox's
+from a save); a downtime at a Tabula table (the master's week, a player's order, the bastion's
+potions and report, a potion to the player's sheet, a sealed note) over the protocol's mocks, and
+against a real lilienstern-server when `LIL_BIN` names one; the printable sheet in both languages; a bastion inside a host world; and GlassBox's
 conformance against the crate. For bastion systems (invented content only): the schema and the
 model, level gates and counts, sizes and enlarging, orders and outcomes, event conditions, the
 dice attack and the sum, the editor's package and its round trip, the templates, the IndexedDB

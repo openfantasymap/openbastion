@@ -63,5 +63,5 @@ push() {
 
 rm -rf _wavedash
 mkdir _wavedash
-cp -r index.html openrouter-callback.html style.css achievements.json manifest.webmanifest icons js vendor models rules data _wavedash/
+cp -r index.html openrouter-callback.html oidc-callback.html style.css achievements.json manifest.webmanifest icons js vendor models rules data _wavedash/
 push openbastion . _wavedash

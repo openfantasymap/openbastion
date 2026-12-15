@@ -36,7 +36,7 @@ jobs:
       - name: Assemble site
         run: |
           mkdir _site
-          cp -r index.html openrouter-callback.html style.css achievements.json manifest.webmanifest sw.js icons js vendor models rules data _site/
+          cp -r index.html openrouter-callback.html oidc-callback.html style.css achievements.json manifest.webmanifest sw.js icons js vendor models rules data _site/
           sed -i "s/__BUILD__/${GITHUB_SHA::12}/" _site/sw.js
           touch _site/.nojekyll
       - uses: actions/configure-pages@v5

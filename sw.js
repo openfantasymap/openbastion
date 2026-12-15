@@ -1,6 +1,6 @@
 // Copied from OpenDorf (https://github.com/sirmmo/opendorf, sw.js, GPL-3.0-or-later); the game's name and its files changed.
 // Service worker: makes OpenBastion installable and playable offline: building, running a bastion,
-// printing its sheet, importing rules. Online rooms need the Lilienstern game server, and a connection.
+// printing its sheet, importing rules. Online rooms and Tabula tables need the Lilienstern game server, and a connection.
 //
 // Code and data are fetched from the network first, so a new deploy shows up on the next load,
 // and fall back to the cache when offline. Models, textures and sounds rarely change and are
@@ -18,6 +18,9 @@ const CORE = [
   'js/party.js', 'js/saves.js', 'js/sheet.js', 'js/text.js', 'js/i18n.js', 'js/realtime.js', 'js/wavedash.js', 'js/install.js',
   'js/blueprint.js', 'js/building/view.js', 'js/building/editor.js', 'js/building/furnish.js', 'js/building/dwellings.js', 'data/furnishing.json',
   'js/book.js', 'js/editor.js', 'js/library.js', 'js/plan.js', 'js/paste.js', 'js/pastebox.js', 'js/extract.js', 'js/openrouter.js', 'openrouter-callback.html',
+  'js/tabula.js', 'js/oidc.js', 'oidc-callback.html', 'vendor/tabula/lilienstern.js', 'vendor/tabula/client.js', 'vendor/tabula/envelope.js', 'vendor/tabula/table.js',
+  'vendor/tabula/patch.js', 'vendor/tabula/projection.js', 'vendor/tabula/seal.js', 'vendor/tabula/canonical.js', 'vendor/tabula/calendar.js', 'vendor/tabula/holding.js',
+  'vendor/tabula/vendor/glassbox/glassbox.js', 'vendor/tabula/vendor/glassbox/rng.js', 'vendor/tabula/vendor/glassbox/fingerprint.js', 'vendor/tabula/models/dnd-5.2/model.json',
   'rules/templates/example/package.toml', 'rules/templates/example/params.toml', 'rules/templates/example/book.toml', 'rules/templates/example/book.gbx',
   'js/glassbox/glassbox.js', 'js/glassbox/toml.js', 'js/glassbox/params.js', 'js/glassbox/rng.js', 'js/glassbox/fingerprint.js',
   'js/dorf/tiles.js', 'js/dorf/rules.js', 'js/dorf/view.js', 'js/dorf/shore.js',
