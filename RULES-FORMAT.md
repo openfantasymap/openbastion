@@ -19,6 +19,7 @@ Two more folders are templates for such packages, original and fictional:
 |---|---|
 | `rules/templates/blank/` | a **bastion system** with every section present and nothing in it |
 | `rules/templates/example/` | "Example Keep rules": invented content that uses every feature of a bastion system |
+| `rules/templates/forged/` | a crew and its lair, Forged in the Dark ([below](#a-crew-and-its-lair-forged-in-the-dark)) |
 
 A **bastion system** (below, [A bastion system from your own book](#a-bastion-system-from-your-own-book))
 is the shape of a book's bastion rules (categories, level gates, sizes, order kinds with
@@ -704,10 +705,122 @@ market town):
 
 Everything stays deterministic: the same world and the same commands give the same fingerprint.
 
+## A crew and its lair (Forged in the Dark)
+
+A bastion system's catalogue may declare **`[crew]`**: then the bastion is a crew's lair, run the
+Forged in the Dark way (`js/crew.js`). The shipped example is `rules/forged/` ("Crew and Lair",
+compatible with Blades in the Dark, with the Blades in the Dark SRD's attribution); its README
+says what it takes from the SRD and how it maps onto OpenBastion. `rules/templates/forged/` is the
+same without its invented city, for a group's own variant (the editor's Crew step edits it).
+
+* **The crew's tracks are global stores**, declared by the engine: `Crew.Tier`, `Crew.Hold` (1
+  strong, 0 weak), `Crew.Rep`, `Crew.Heat`, `Crew.Wanted`, `Crew.XP`, `Crew.Upgrade` (unspent
+  upgrade boxes), and `Coin` if no package declares it. Conditions, the turn's changes and the
+  ledger see them; after every command and turn the engine keeps them inside their rules (heat
+  into wanted, rep capped and a weak hold firmed, crew advances, coin beyond the vault to the
+  scoundrels, stress into trauma).
+* **A turn is a downtime phase.** The master's `score` command (`outcome`, `target_tier`, `quiet`,
+  `coin`, `tags`, `tithe`, `claim`, `exposure`, `high_profile`, `hostile_turf`, `killing`,
+  `extra_heat`, `crew_xp`, `entangle`) ends a downtime still open, brings payoff and heat, rolls an
+  entanglement, the claims' income, cohorts' healing and the watched factions' clocks, and opens
+  downtime; the bastion's turn (`advance`) closes it (vice's pull, open questions take their
+  default).
+* **Commands:** `downtime` (`pc`, `act`, `dice`, `help`, `push`, `pay`, and per kind `asset`,
+  `min`, `restricted`, `again`, `project`, `name`, `size`, `healer`, `track`, `cohort`),
+  `improve` (coin after a roll), `resolve` (`id`, `choice`, `faction`, `pc`), `develop`,
+  `upgrade`, `cohort` (`add`, `replace`, `harm`, `remove`), `pc` (`stress`, `harm`, `heal`,
+  `condition`, `stash`, `give`, `vice`, `xp`), and the master's `claim`, `faction`,
+  `incarcerate`; `raid { book: true, faction }` with `[attack_rule] method = "fitd"`.
+
+```toml
+[crew]
+heat_track = $heat_track        # numbers (all optional; the SRD's by default): start_tier,
+rep_track = $rep_track          # start_hold, start_upgrades, rep_track, turf_max, rep_min,
+lair_at = [2, 1]                # tier_cost, tier_max, heat_track, wanted_max, vault_base,
+                                # activities, activities_war, extra_activity, pc_coin_max,
+                                # stress_max, trauma_max, healing_clock, crew_xp_track,
+                                # advance_boxes, cohort_boxes, war_heat, restricted_heat,
+                                # asset_coin, repair_coin, cohort_replace, project_size, tithe
+[[crew.activity]]
+id = "reduce-heat"
+kind = "heat"                   # asset, project, recover, heat, train, vice, cohort
+dice = "action"                 # tier, action, quality, lowest, none
+ladder = [1, 2, 3, 5]           # what 1-3, 4/5, 6 and a critical do
+
+[[crew.claim]]
+id = "vice-den"
+at = [1, 0]                     # on the claim map (the lair at lair_at)
+turf = false                    # turf: one less rep to develop
+income = true                   # each downtime: Tier dice, coin = highest - heat
+payoff_coin = 0                 # + coin on a score with one of `tags`
+heat = 0                        # heat a score; `rep`: rep a score
+dice = { recover = 1 }          # dice for an activity; `scale = { gangs = 1 }` in a raid
+venue = true                    # can be run from a lair room
+
+[[crew.upgrade]]                # upgrades that are not rooms ("composed", "hardened" are known)
+id = "mastery"
+boxes = 4
+
+[[crew.cohort_type]]            # gang types
+id = "thugs"
+
+[[crew.trouble]]                # what an entanglement can be
+id = "rivals"
+faction = "neutral"             # none, any, neutral, enemy, negative, ally
+none = "avoid"                  # with no such faction it is avoided
+  [[crew.trouble.choice]]
+  id = "coin"
+  label = "Pay (1 coin for each of their Tiers)"
+  effects = { coin = "-tier" }  # coin, rep, heat, wanted, hold, status, claim, stress, harm,
+  default = true                # cohort, entangle, war, clear_heat, note; amounts are sums of
+                                # tier, crew_tier, wanted, heat
+  [[crew.trouble.choice]]
+  id = "talk"
+  label = "See how much they say"
+  fortune = 2                   # a fortune roll, and what each result does
+  poor = { heat = 2 }
+  partial = { heat = 1 }
+
+[[crew.entanglement]]           # every heat and roll exactly once
+heat = [0, 3]
+roll = [1, 3]                   # the wanted level's dice (none: two, the lower)
+options = ["gang-trouble", "usual-suspects"]
+
+[[crew.faction]]
+id = "rivals"
+tier = 2
+hold = 1
+status = -2                     # -3 is war
+clock = { name = "Raid the lair", size = 8, kind = "raid" }   # raid, claim, grow, other
+
+[[crew.district]]
+id = "docks"
+
+[crew.attack]                   # dice per part of a raid: tier, secure, quarters, hidden, gang, scale, weak
+tier = 1
+```
+
+A lair room may carry its crew part:
+
+```toml
+[facility.crew]
+vault = [8, 16]                 # the coin the lair keeps, by the room's size
+secure = [1, 2]                 # defence dice in a raid, by size
+quarters = 1                    # the crew at home: defence dice
+hidden = 1                      # dice the raiders lose
+train = "prowess"               # training that track here marks one more xp
+claim = "vice-den"              # houses the claim (built only while it is held; free in a grant category)
+dice = { recover = 1 }          # dice for an activity
+```
+
+Nothing of it runs without `[crew]`. `js/tabula.js` reports a lair to a Tabula table: a
+`holding.report`, the `blades` model's table tracks, each scoundrel's canonical values.
+
 ## The SRD attribution
 
 The `srd52-lite` package carries, in its manifest, the attribution the SRD 5.2.1 asks every work
-that uses it to include; the game shows it (menu › About and credits) and prints it on the sheet:
+that uses it to include; the game shows it (menu › About and credits) and prints it on the sheet
+(`rules/forged` carries the Blades in the Dark SRD's, and replaces `srd52-lite`):
 
 > This work includes material from the System Reference Document 5.2.1 (“SRD 5.2.1”) by Wizards of
 > the Coast LLC, available at https://www.dndbeyond.com/srd. The SRD 5.2.1 is licensed under the

@@ -27,6 +27,20 @@ of a GlassBox package, checked against a JSON Schema, GlassBox's own parser and 
 with every problem reported by file and line. Rules a group imports are that group's own
 responsibility. The format, and how to write a facility, are in [RULES-FORMAT.md](RULES-FORMAT.md).
 
+## Crew and Lair (Forged in the Dark)
+
+OpenBastion also ships **Crew and Lair**, rules for a crew of scoundrels and its hideout,
+compatible with Blades in the Dark (`rules/forged`, chosen when founding, or `?rules=forged`). The
+lair is one building whose rooms are the crew's upgrades; a turn is a downtime phase. After each
+score the Dungeon Master presses **A score happened…** in the Crew tab (payoff, heat, a claim, an
+entanglement), each scoundrel picks their downtime activities, rolled here with every die in the
+log, and **End downtime** goes back to free play. Tier, hold, rep, heat and wanted level, coin and
+the vault, claims and turf, cohorts, faction clocks and raids, stress, trauma and vice. Presets: by
+the book (SRD), gentler heat, no entanglements, solo crew; every part has a switch. The mechanics
+follow the Blades in the Dark SRD (CC-BY-3.0), in our own words; its city and factions are
+invented for OpenBastion and marked as such. `rules/forged/README.md` says what was taken from
+the SRD and what was left out; `rules/templates/forged` is the start of a group's own variant.
+
 ## Bring your own book
 
 Does your group own a book with bastion rules, and want to play with those? Type them in, for
@@ -262,6 +276,15 @@ saves with the site and replays, an online room, raids, the sheet's storey plans
   Arcana); reading and writing it is ported from OpenInn.
 * [three.js](https://threejs.org), MIT (`vendor/three-LICENSE.txt`); openachievements, MIT or
   Apache-2.0; fonts Cinzel and Fredoka (OFL).
+
+### Blades in the Dark SRD (Crew and Lair)
+
+This work is based on Blades in the Dark (found at http://www.bladesinthedark.com/), product of One
+Seven Design, developed and authored by John Harper, and licensed for our use under the Creative
+Commons Attribution 3.0 Unported license (http://creativecommons.org/licenses/by/3.0/).
+
+OpenBastion is not affiliated with or endorsed by One Seven Design; "Blades in the Dark" names only
+what Crew and Lair is compatible with.
 
 ### SRD 5.2.1
 

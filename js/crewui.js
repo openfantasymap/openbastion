@@ -99,7 +99,7 @@ export function crewPanel(state, ctx, { dm, me }) {
 function pendingCard(state, ctx, p, { dm, me }) {
   const T = ctx.crew.troubles;
   if (p.kind === 'pick') {
-    return `<div class="pending crew-pend"><b>${L('Entanglement', 'Intralcio')}: ${p.options.map((o) => esc(tr(T[o]))).join(L(' or ', ' o '))}</b><p>${L(`The dice showed ${p.roll} with heat ${p.heat}. The Dungeon Master picks the one that fits the story.`, `I dadi hanno dato ${p.roll} con calore ${p.heat}. Il Master sceglie quello che si adatta alla storia.`)}</p>
+    return `<div class="pending crew-pend"><b>${L('Entanglement', 'Intralcio')}: ${p.options.map((o) => esc(tr(T[o]))).join(L(' or ', ' o '))}</b><p>${L(`The dice showed ${p.roll} with heat ${p.heat}. The Dungeon Master taps the one that fits the story; its choices come next.`, `I dadi hanno dato ${p.roll} con calore ${p.heat}. Il Master tocca quello che si adatta alla storia; poi vengono le sue scelte.`)}</p>
       ${p.options.map((o) => `<button data-resolve="${p.id}" data-choice="${o}" ${dm ? '' : 'disabled'}><b>${esc(tr(T[o]))}</b><small>${esc(tr(T[o], 'text'))}</small></button>`).join('')}</div>`;
   }
   if (p.kind === 'overindulge') {
@@ -129,7 +129,7 @@ function pcRow(state, ctx, c, { dm, me }) {
   return `<div class="crew-pc"><div><b>${esc(c.name)}</b> <small>${esc(state1)}</small><br><small>${L('stress', 'stress')} ${pc.stress}/${ctx.crew.n.stress_max + (state.crew.upgrades.composed ? 1 : 0)} · ${L('trauma', 'trauma')} ${pc.trauma}${pc.harm.length ? ` · ${L('harm', 'danni')}: ${pc.harm.map((h) => `${esc(h.text || harmName(h.level))} (${h.level})`).join(', ')}` : ''}${pc.indulged ? L(' · vice indulged', ' · vizio sfogato') : ''}</small>
       ${last ? `<p class="small crew-last">${L('Last', 'Ultima')}: ${esc(tr(act))}${last.level ? ` → ${esc(levelText(LEVELS[Math.min(3, last.base + last.bumps)]))}` : ''}</p>` : ''}</div>
       <div class="crew-pc-tools">${mine && !pc.retired && !pc.lost ? `<button class="${left ? 'primary' : ''}" data-crew="activity" data-pc="${c.id}">${left ? L('Choose an activity…', 'Scegli un’attività…') : L('One more…', 'Un’altra…')}</button>` : ''}
-      ${mine && canImprove ? `<button data-improve="${last.id}" title="${esc(L('After the roll, coin raises the result one level', 'Dopo il tiro, le monete migliorano il risultato di un livello'))}">${L(`+1 level (${cost} coin)`, `+1 livello (${cost} ${cost === 1 ? 'moneta' : 'monete'})`)}</button>` : ''}</div></div>`;
+      ${mine && canImprove ? `<button data-improve="${last.id}" title="${esc(L('After the roll, coin raises the result one level', 'Dopo il tiro, le monete migliorano il risultato di un livello'))}">${L(`Better result for ${cost} coin`, `Risultato migliore per ${cost} ${cost === 1 ? 'moneta' : 'monete'}`)}</button>` : ''}</div></div>`;
 }
 
 function scoundrels(state, ctx, { dm, me }) {
@@ -225,7 +225,13 @@ export function wireCrewPanel(el, api) {
       const k = b.dataset.crew;
       if (k === 'score') api.openScore();
       else if (k === 'activity') api.openActivity(b.dataset.pc);
-      else if (k === 'end') { const td = api.turnDays(); act({ op: 'advance', days: td - (api.state().day % td) }); }
+      else if (k === 'end') {
+        const st = api.state();
+        const waiting = st.characters.filter((c) => { const p = pcRead(st, c.id); return !p.retired && !p.lost && !p.used; }).map((c) => c.name);
+        if ((waiting.length || st.crew.pending.length) && !confirm(L(`${waiting.length ? `${waiting.join(', ')} did no activity yet. ` : ''}${st.crew.pending.length ? 'Something still waits for an answer: it will take its default. ' : ''}End downtime anyway?`, `${waiting.length ? `${waiting.join(', ')} non ha ancora fatto attività. ` : ''}${st.crew.pending.length ? 'Qualcosa attende ancora una risposta: prenderà la scelta predefinita. ' : ''}Chiudere comunque la pausa?`))) return;
+        const td = api.turnDays();
+        act({ op: 'advance', days: td - (st.day % td) });
+      }
       else if (k === 'develop') act({ op: 'develop' });
       else if (k === 'cohort') {
         const kind = el.querySelector('#crewCohortKind').value;
@@ -281,7 +287,7 @@ export function scoreDialog(state, ctx) {
       <label class="preset"><input type="radio" name="scOut" value="none"><span><b>${L('No score: just downtime', 'Nessun colpo: solo una pausa')}</b><small>${L('No payoff, no heat, no entanglement.', 'Niente bottino, calore o intralci.')}</small></span></label>
     </fieldset>
     <div class="crew-form" id="scPay">
-      <label>${L('The target’s Tier', 'Il Rango del bersaglio')} <select id="scTier">${[0, 1, 2, 3, 4, 5, 6].map((t) => `<option value="${t}" ${t === eff.tier ? 'selected' : ''}>${tierName(t)}${t === eff.tier ? L(' (the crew’s)', ' (della banda)') : ''}</option>`).join('')}</select></label>
+      <label>${L('The target’s Tier (how powerful it was)', 'Il Rango del bersaglio (quanto era potente)')} <select id="scTier">${[0, 1, 2, 3, 4, 5, 6].map((t) => `<option value="${t}" ${t === eff.tier ? 'selected' : ''}>${L('Tier', 'Rango')} ${tierName(t)}${t === eff.tier ? L(' (the same as the crew)', ' (come la banda)') : ''}</option>`).join('')}</select></label>
       <label class="toggle"><input type="checkbox" id="scQuiet"> ${L('Kept completely quiet (no rep)', 'Rimasto del tutto segreto (niente reputazione)')}</label>
       <label>${L('Coin taken', 'Monete prese')} <select id="scCoin">${[[0, L('none', 'nessuna')], [2, L('2: a minor job', '2: un lavoretto')], [4, L('4: a small job', '4: un piccolo lavoro')], [6, L('6: a standard score', '6: un colpo normale')], [8, L('8: a big score', '8: un grosso colpo')], [10, L('10: a major score', '10: un colpo enorme')], [12, '12'], [16, '16']].map(([v, l]) => `<option value="${v}" ${v === 6 ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></label>
       ${tags.length ? `<div class="crew-tags"><span class="small">${L('It was a…', 'È stato…')}</span>${tags.map((t) => `<label class="toggle"><input type="checkbox" data-sctag="${t}"> ${esc(t)}</label>`).join('')}</div>` : ''}
@@ -341,7 +347,7 @@ export function activityDialog(state, ctx, pcId) {
   const left = activitiesLeft(state, ctx, pcId);
   const projects = Object.values(state.crew.clocks).filter((k) => k.owner === pcId && k.ticks < k.size);
   const hurt = state.crew.cohorts.filter((k) => k.harm > 0 && k.harm < 4);
-  const dice = (id, def = 1, label = L('Dice (the rating)', 'Dadi (il punteggio)')) => `<label>${label} <select id="${id}">${[0, 1, 2, 3, 4].map((n) => `<option value="${n}" ${n === def ? 'selected' : ''}>${n}${n === 0 ? L(' (two dice, the lower counts)', ' (due dadi, conta il più basso)') : ''}</option>`).join('')}</select></label>`;
+  const dice = (id, def = 1, label = L('Dice: the scoundrel’s rating in the action they use (0-4)', 'Dadi: il punteggio della canaglia nell’azione che usa (0-4)')) => `<label>${label} <select id="${id}">${[0, 1, 2, 3, 4].map((n) => `<option value="${n}" ${n === def ? 'selected' : ''}>${n}${n === 0 ? L(' (two dice, the lower counts)', ' (due dadi, conta il più basso)') : ''}</option>`).join('')}</select></label>`;
   const opts = C.activities.filter((a) => a.kind !== 'cohort' || hurt.length).map((a, i) => `<label class="preset"><input type="radio" name="acKind" value="${a.id}" ${i ? '' : 'checked'}><span><b>${esc(tr(a))}</b><small>${esc(L(...(ACT_HELP[a.kind] || ['', ''])))}</small></span></label>`).join('');
   return `<h2>${L(`${esc(charName(state, pcId))}: a downtime activity`, `${esc(charName(state, pcId))}: un’attività di pausa`)}</h2>
     <p class="small">${left ? L(`${left} left in this downtime.`, `Ne restano ${left} in questa pausa.`) : L(`The free ones are done: this one costs ${C.n.extra_activity} coin or rep.`, `Quelle gratuite sono finite: questa costa ${C.n.extra_activity} moneta o reputazione.`)} ${L(`Stress ${pc.stress}, trauma ${pc.trauma}.`, `Stress ${pc.stress}, trauma ${pc.trauma}.`)}</p>
@@ -424,5 +430,5 @@ export function crewSheet(state, ctx) {
 
 /** The newest crew lines worth a toast after a command. */
 export function crewToasts(lines, state, ctx) {
-  return lines.filter((l) => ['crewActivity', 'crewImprove', 'crewEntangle', 'crewAttack', 'crewWanted', 'crewTier', 'crewTrauma', 'crewAdvance', 'crewClaim', 'crewWithdrawal', 'crewPrison'].includes(l.t)).map((l) => ({ text: lineText(l, state, ctx), bad: l.t === 'crewWanted' || l.t === 'crewTrauma' || (l.t === 'crewAttack' && (l.outcome === 'breached' || l.outcome === 'sacked')) || (l.t === 'crewActivity' && l.level === 'poor') }));
+  return lines.filter((l) => ['crewActivity', 'crewImprove', 'crewAttack', 'crewWanted', 'crewTier', 'crewTrauma', 'crewAdvance', 'crewWithdrawal', 'crewPrison'].includes(l.t)).map((l) => ({ text: lineText(l, state, ctx), bad: l.t === 'crewWanted' || l.t === 'crewTrauma' || (l.t === 'crewAttack' && (l.outcome === 'breached' || l.outcome === 'sacked')) || (l.t === 'crewActivity' && l.level === 'poor') }));
 }

@@ -124,7 +124,7 @@ function changed({ cmd, lines } = {}) {
   save();
   syncViews();
   // A crew's rolls and news, as they happen.
-  if (ctx().crew && lines?.length) for (const x of CrewUI.crewToasts([...lines, ...(cmd?.op === 'advance' ? state.log[state.log.length - 1]?.lines || [] : [])], state, ctx()).slice(-2)) toast(x.text, x.bad ? 'bad' : '', 6000);
+  if (ctx().crew && lines?.length) for (const x of CrewUI.crewToasts([...lines, ...(cmd?.op === 'advance' ? state.log[state.log.length - 1]?.lines || [] : [])], state, ctx()).slice(-1)) toast(x.text, x.bad ? 'bad' : '', 5000);
   if (cmd?.op === 'advance' || state.log.length !== lastTurns) {
     const fresh = state.log.slice(lastTurns);
     lastTurns = state.log.length;

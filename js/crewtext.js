@@ -146,7 +146,7 @@ function activityText(l, state, ctx) {
     case 'recover': what = L(`healing clock +${l.amount} (${l.healing}/${ctx.crew.n.healing_clock})${l.healed ? `, every harm eased ${l.healed > 1 ? `${l.healed} levels` : 'a level'}` : ''}`, `orologio di guarigione +${l.amount} (${l.healing}/${ctx.crew.n.healing_clock})${l.healed ? `, ogni danno alleviato di ${l.healed > 1 ? `${l.healed} livelli` : 'un livello'}` : ''}`); break;
     case 'heat': what = L(`heat −${num(l.cleared)}`, `calore −${num(l.cleared)}`); break;
     case 'train': what = L(`+${l.amount} ${trackName(l.track)} xp${l.room ? ` (${tr(ctx.cat.facilities[l.room])})` : ''}`, `+${l.amount} PE di ${trackName(l.track)}${l.room ? ` (${tr(ctx.cat.facilities[l.room])})` : ''}`); break;
-    case 'vice': what = L(`clears ${l.amount} stress${l.over ? ` — more than the ${l.had} marked: they overindulge (choose how, Crew tab)` : ''}`, `toglie ${l.amount} stress${l.over ? ` — più dei ${l.had} segnati: eccede (scegliete come, scheda Banda)` : ''}`); break;
+    case 'vice': what = l.over ? (l.had ? L(`clears all ${l.had} stress, and more: they overindulge (choose how, Crew tab)`, `toglie tutti i ${l.had} di stress, e oltre: eccede (scegliete come, scheda Banda)`) : L('had no stress to clear: they overindulge (choose how, Crew tab)', 'non aveva stress da togliere: eccede (scegliete come, scheda Banda)')) : L(`clears ${l.amount} stress`, `toglie ${l.amount} stress`); break;
     case 'cohort': what = L(`${l.cohortName || 'a cohort'} heals: ${cohortHarm(l.harm)}`, `${l.cohortName || 'una coorte'} guarisce: ${cohortHarm(l.harm)}`); break;
   }
   return `${pc}: ${name}${paid}${roll}. ${what}${l.pushed ? L(' (+2 stress for the push)', ' (+2 stress per lo sforzo)') : ''}.`;
