@@ -1,0 +1,298 @@
+# Our crew rules (Forged in the Dark)
+#
+# Your group’s own rules: typed in by your group from a book you own, for your private use at your table. Share them only within your group; do not publish them.
+# Regole del vostro gruppo: inserite dal vostro gruppo da un libro che possedete, per uso privato al vostro tavolo. Condividetele solo nel gruppo; non pubblicatele.
+#
+# Written by OpenBastion's rules editor (menu › Rules › Your own rules). The editor writes
+# package.toml, params.toml, book.toml, book.gbx and attacks.bst (and crew.toml); other files are kept as they are.
+
+level = []
+order_kind = []
+defender = []
+event_table = []
+
+[system]
+name = "Our crew rules (Forged in the Dark)"
+name_it = "Le regole della nostra banda (Forged in the Dark)"
+space_unit = "squares"
+start_level = 0
+source = "The Blades in the Dark SRD (https://bladesinthedark.com, CC-BY-3.0), in OpenBastion’s words: add your own book’s."
+space_squares = 1
+
+[[category]]
+id = "lair"
+name = "The lair"
+name_it = "Il covo"
+text = "Where the crew meets: it comes with the crew."
+counts = false
+acquire = "grant"
+enlarge = false
+
+[[category]]
+id = "upgrade"
+name = "Lair upgrade"
+name_it = "Miglioria del covo"
+text = "One upgrade box."
+counts = false
+acquire = "build"
+enlarge = false
+
+[[category]]
+id = "upgrade2"
+name = "Lair upgrade (two steps)"
+name_it = "Miglioria del covo (due passi)"
+text = "One upgrade box, and a second one to enlarge it (the room grows to 16 squares)."
+counts = false
+acquire = "build"
+enlarge = true
+
+[[category]]
+id = "venue"
+name = "A claim run from the lair"
+name_it = "Una rivendicazione gestita dal covo"
+text = "Only while the crew holds the claim; free. A claim run from home cannot be taken by a show of force, but a raid can damage its room (no benefit until it is mended)."
+counts = false
+acquire = "grant"
+enlarge = false
+
+[[size]]
+id = "one"
+name = "One upgrade"
+name_it = "Una miglioria"
+space = 9
+build = { "Crew.Upgrade" = 1, days = 0 }
+enlarge = { days = 0 }
+
+[[size]]
+id = "two"
+name = "Second upgrade"
+name_it = "Seconda miglioria"
+space = 16
+build = { "Crew.Upgrade" = 2, days = 0 }
+enlarge = { "Crew.Upgrade" = 1, days = 0 }
+
+[[facility]]
+id = "lair"
+name = "The lair"
+name_it = "Il covo"
+text = "The crew’s hideout: a modest or abandoned place at Tier 0. The crew meets, plans and counts its coin here."
+category = "lair"
+size = "one"
+hirelings = 0
+where = "either"
+seat = ["any"]
+furnish = "hideout"
+start = true
+
+[[facility]]
+id = "quarters"
+name = "Quarters"
+name_it = "Alloggi"
+text = "The crew lives here. Without quarters each scoundrel sleeps elsewhere, and is easier to find. In a raid the crew is at home: +1 die to defend."
+category = "upgrade"
+size = "one"
+hirelings = 0
+where = "either"
+seat = ["any"]
+furnish = "quarters"
+[facility.crew]
+quarters = 1
+
+[[facility]]
+id = "workshop"
+name = "Workshop"
+name_it = "Officina"
+text = "Tools for tinkering and alchemy, and a small library of books, documents and maps: long-term projects can be worked on without leaving the lair."
+category = "upgrade"
+size = "one"
+hirelings = 0
+where = "either"
+seat = ["any"]
+furnish = "workshop"
+[facility.crew]
+
+[[facility]]
+id = "vault"
+name = "Vault"
+name_it = "Caveau"
+text = "The crew keeps 8 coin here instead of 4; enlarged (a second upgrade), 16. Part of it can serve as a cell. In a raid, half the coin taken stays behind."
+category = "upgrade2"
+size = "one"
+hirelings = 0
+where = "either"
+seat = ["any"]
+furnish = "vault"
+[facility.crew]
+vault = [8, 16]
+
+[[facility]]
+id = "alarms"
+name = "Locks and alarms"
+name_it = "Serrature e allarmi"
+text = "Locks, alarms and traps against intruders: +1 die to defend the lair. Enlarged (a second upgrade), wards against spirits too: +2 dice."
+category = "upgrade2"
+size = "one"
+hirelings = 0
+where = "either"
+seat = ["any"]
+furnish = "watch"
+[facility.crew]
+secure = [1, 2]
+
+[[facility]]
+id = "hidden-entrance"
+name = "Hidden entrance"
+name_it = "Ingresso nascosto"
+text = "The lair’s way in is secret and disguised: raiders roll a die fewer. If it is found, moving the lair takes two downtime activities and coin equal to the Tier."
+category = "upgrade"
+size = "one"
+hirelings = 0
+where = "either"
+seat = ["any"]
+furnish = "hidden"
+[facility.crew]
+hidden = 1
+
+[[facility]]
+id = "study"
+name = "Study (insight training)"
+name_it = "Studio (allenamento di intuito)"
+text = "Training insight here marks 2 xp instead of 1."
+category = "upgrade"
+size = "one"
+hirelings = 0
+where = "either"
+seat = ["any"]
+furnish = "library"
+[facility.crew]
+train = "insight"
+
+[[facility]]
+id = "sparring-room"
+name = "Sparring room (prowess training)"
+name_it = "Sala d’armi (allenamento di prestanza)"
+text = "Training prowess here marks 2 xp instead of 1."
+category = "upgrade"
+size = "one"
+hirelings = 0
+where = "either"
+seat = ["any"]
+furnish = "training"
+[facility.crew]
+train = "prowess"
+
+[[facility]]
+id = "quiet-room"
+name = "Quiet room (resolve training)"
+name_it = "Stanza del silenzio (allenamento di risolutezza)"
+text = "Training resolve here marks 2 xp instead of 1."
+category = "upgrade"
+size = "one"
+hirelings = 0
+where = "either"
+seat = ["any"]
+furnish = "chapel"
+[facility.crew]
+train = "resolve"
+
+[[facility]]
+id = "practice-room"
+name = "Practice room (playbook training)"
+name_it = "Stanza delle prove (allenamento del libretto)"
+text = "Training the playbook’s own track here marks 2 xp instead of 1."
+category = "upgrade"
+size = "one"
+hirelings = 0
+where = "either"
+seat = ["any"]
+furnish = "workshop"
+[facility.crew]
+train = "playbook"
+
+[[facility]]
+id = "carriage-house"
+name = "Carriage house"
+name_it = "Rimessa delle carrozze"
+text = "A carriage, the animals to pull it and a stable. Enlarged (a second upgrade): an armoured carriage and swifter animals."
+category = "upgrade2"
+size = "one"
+hirelings = 0
+where = "either"
+seat = ["any"]
+furnish = "stable"
+[facility.crew]
+
+[[facility]]
+id = "boat-house"
+name = "Boat house"
+name_it = "Rimessa delle barche"
+text = "A boat, a dock on a waterway and a shed for its gear. Enlarged (a second upgrade): armour on the boat and more room for cargo."
+category = "upgrade2"
+size = "one"
+hirelings = 0
+where = "either"
+seat = ["any"]
+furnish = "dock"
+[facility.crew]
+
+[[facility]]
+id = "gambling-den"
+name = "Gambling den"
+name_it = "Bisca"
+text = "The vice den claim, run from the lair: cards, dice and drink. Needs the claim."
+category = "venue"
+size = "one"
+hirelings = 0
+where = "either"
+seat = ["any"]
+furnish = "gambling"
+[facility.crew]
+claim = "vice-den"
+
+[[facility]]
+id = "fighting-pit"
+name = "Fighting pit"
+name_it = "Fossa dei combattimenti"
+text = "The fighting pits claim, run from the lair: a sunken ring and benches round it. Needs the claim."
+category = "venue"
+size = "one"
+hirelings = 0
+where = "either"
+seat = ["any"]
+furnish = "pit"
+[facility.crew]
+claim = "fighting-pits"
+
+[[facility]]
+id = "infirmary"
+name = "Infirmary"
+name_it = "Infermeria"
+text = "The infirmary claim, run from the lair: beds for a long recovery. Needs the claim."
+category = "venue"
+size = "one"
+hirelings = 0
+where = "either"
+seat = ["any"]
+furnish = "infirmary"
+[facility.crew]
+claim = "infirmary"
+
+[[facility]]
+id = "fence-room"
+name = "Fence’s back room"
+name_it = "Retrobottega del ricettatore"
+text = "The loyal fence claim, run from the lair: scales, ledgers and locked shelves. Needs the claim."
+category = "venue"
+size = "one"
+hirelings = 0
+where = "either"
+seat = ["any"]
+furnish = "fence"
+[facility.crew]
+claim = "loyal-fence"
+
+[attack_rule]
+method = "fitd"
+name = "A rival’s raid"
+name_it = "L’incursione di una rivale"
+text = "A faction raids the lair: both sides make a fortune roll and the results are compared."

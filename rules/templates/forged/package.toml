@@ -1,0 +1,180 @@
+# Our crew rules (Forged in the Dark)
+#
+# Your group’s own rules: typed in by your group from a book you own, for your private use at your table. Share them only within your group; do not publish them.
+# Regole del vostro gruppo: inserite dal vostro gruppo da un libro che possedete, per uso privato al vostro tavolo. Condividetele solo nel gruppo; non pubblicatele.
+#
+# Written by OpenBastion's rules editor (menu › Rules › Your own rules). The editor writes
+# package.toml, params.toml, book.toml, book.gbx and attacks.bst (and crew.toml); other files are kept as they are.
+id = "our-crew-rules"
+name = "Our crew rules (Forged in the Dark)"
+name_it = "Le regole della nostra banda (Forged in the Dark)"
+text = "A crew and its lair, Forged in the Dark: the SRD’s mechanics and lair upgrades, ready for your own crew types, claims, factions and city (or a ship and its systems)."
+kind = "bastion"
+version = "1.0.0"
+namespace = "Book"
+license = "Private: your group’s own rules, not for publication"
+original = false
+private = true
+notice = "Your group’s own rules: typed in by your group from a book you own, for your private use at your table. Share them only within your group; do not publish them."
+notice_it = "Regole del vostro gruppo: inserite dal vostro gruppo da un libro che possedete, per uso privato al vostro tavolo. Condividetele solo nel gruppo; non pubblicatele."
+source = "The Blades in the Dark SRD (https://bladesinthedark.com, CC-BY-3.0), in OpenBastion’s words: add your own book’s."
+attribution = "This work is based on Blades in the Dark (found at http://www.bladesinthedark.com/), product of One Seven Design, developed and authored by John Harper, and licensed for our use under the Creative Commons Attribution 3.0 Unported license (http://creativecommons.org/licenses/by/3.0/)."
+requires = []
+replaces = ["openbastion", "srd52-lite"]
+params = "params.toml"
+scripts = ["book.gbx"]
+catalogues = ["book.toml", "crew.toml"]
+
+[engine]
+turn_days = $turn_days
+event_chance = 0
+threat_xp = 25
+fortune = [0.8, 0.9, 1, 1, 1.1, 1.2]
+tile_cost = $tile_cost
+village_cost = $village_cost
+dig_cost_per_cell = $dig_cost_per_cell
+room_cost_per_square = 0
+room_days_per_square = 0
+storage_base = 1000000
+repair_share = 0.25
+start_season_day = 90
+
+[engine.start]
+"Coin" = $start_coin
+
+[[preset]]
+id = "standard"
+name = "As written"
+name_it = "Come scritto"
+text = "The rules as your group typed them in."
+text_it = "Le regole come le ha inserite il vostro gruppo."
+[preset.params]
+
+[[preset]]
+id = "srd"
+name = "By the book (SRD)"
+name_it = "Come da manuale (SRD)"
+text = "The Blades in the Dark SRD’s numbers: a heat track of 9, two downtime activities, entanglements after every score."
+text_it = "I numeri dello SRD di Blades in the Dark: calore su 9 caselle, due attività di pausa, un intralcio dopo ogni colpo."
+[preset.params]
+
+[[preset]]
+id = "gentle"
+name = "Gentler heat"
+name_it = "Calore più mite"
+text = "A heat track of 12, no extra heat for being at war, and restricted goods bring 1 heat, not 2: the law takes longer to come."
+text_it = "Calore su 12 caselle, nessun calore in più in guerra, e la merce proibita porta 1 calore invece di 2: la legge arriva più tardi."
+[preset.params]
+heat_track = 12
+war_heat = 0
+restricted_heat = 1
+
+[[preset]]
+id = "calm"
+name = "No entanglements"
+name_it = "Niente intralci"
+text = "No entanglement after a score, and no faction raids: the crew’s troubles are the ones the table plays out."
+text_it = "Nessun intralcio dopo un colpo e nessuna incursione delle fazioni: i guai della banda sono quelli che giocate al tavolo."
+[preset.params]
+[preset.toggles]
+entanglements = false
+attacks = false
+
+[[preset]]
+id = "solo"
+name = "Solo crew"
+name_it = "Banda di uno"
+text = "For one scoundrel and the Dungeon Master: three downtime activities (two at war), and six upgrade boxes to start (room for a cohort)."
+text_it = "Per una canaglia sola e il Master: tre attività di pausa (due in guerra) e sei caselle di miglioria per iniziare (c’è posto per una coorte)."
+[preset.params]
+activities = 3
+activities_war = 2
+start_upgrades = 6
+
+[[toggle]]
+id = "gates"
+name = "Level gates"
+name_it = "Livelli richiesti"
+default = true
+text = "Facilities need a character level, and the level table limits how many of a category a character may have."
+text_it = "Le strutture richiedono un livello del personaggio, e la tabella dei livelli limita quante di una categoria ne può avere."
+
+[[toggle]]
+id = "events"
+name = "Events"
+name_it = "Eventi"
+default = true
+text = "The event tables roll when their condition holds."
+text_it = "Le tabelle degli eventi si tirano quando vale la loro condizione."
+
+[[toggle]]
+id = "attacks"
+name = "Attacks"
+name_it = "Attacchi"
+default = true
+text = "Attacks are fought out with the attack rule."
+text_it = "Gli attacchi si risolvono con la regola degli attacchi."
+
+[[toggle]]
+id = "costs"
+name = "Costs"
+name_it = "Costi"
+default = true
+text = "Building, enlarging and orders cost what the rules say. Off: everything is free (a sandbox)."
+text_it = "Costruire, ampliare e dare ordini costa quanto dicono le regole. Spento: tutto è gratis (una sabbiera)."
+
+[[toggle]]
+id = "buildtime"
+name = "Construction takes time"
+name_it = "Costruire richiede tempo"
+default = true
+text = "Building and enlarging take the days the rules say. Off: done at once."
+text_it = "Costruire e ampliare richiedono i giorni indicati. Spento: fatto subito."
+
+[[toggle]]
+id = "approve"
+name = "The Dungeon Master approves orders"
+name_it = "Il Master approva gli ordini"
+default = false
+text = "Online: players’ orders wait for the Dungeon Master to accept them."
+text_it = "Online: gli ordini dei giocatori attendono che il Master li accetti."
+
+[[toggle]]
+id = "party"
+name = "Party play"
+name_it = "Gioco di gruppo"
+default = true
+text = "Several characters, each with their own facilities and orders; online rooms."
+text_it = "Più personaggi, ognuno con le sue strutture e i suoi ordini; stanze online."
+
+[[toggle]]
+id = "entanglements"
+name = "Entanglements"
+name_it = "Intralci"
+default = true
+text = "After a score, roll for an entanglement (the wanted level’s dice, the heat’s column)."
+text_it = "Dopo un colpo si tira un intralcio (i dadi del livello di ricercati, la colonna del calore)."
+
+[[toggle]]
+id = "heat"
+name = "Heat"
+name_it = "Calore"
+default = true
+text = "Scores bring heat, and a full heat track a wanted level. Off: no heat at all."
+text_it = "I colpi portano calore, e una traccia piena un livello di ricercati. Spento: niente calore."
+
+[[toggle]]
+id = "vice"
+name = "Vice’s pull"
+name_it = "Il richiamo del vizio"
+default = true
+text = "A scoundrel with trauma who does not indulge their vice in a downtime takes stress equal to their trauma."
+text_it = "Una canaglia con traumi che non sfoga il suo vizio in una pausa prende stress pari ai suoi traumi."
+
+[[toggle]]
+id = "war"
+name = "War"
+name_it = "Guerra"
+default = true
+text = "At −3 with a faction the crew is at war: +1 heat a score, hold drops one, one downtime activity each."
+text_it = "A −3 con una fazione la banda è in guerra: +1 calore a colpo, la presa scende di uno, un’attività di pausa a testa."

@@ -1,10 +1,13 @@
-// Writes the two rules templates from editor models, so they are exactly what the editor makes:
+// Writes the rules templates from editor models, so they are exactly what the editor makes:
 //   rules/templates/blank/    every section of a bastion system, nothing in it
 //   rules/templates/example/  "Example Keep rules": invented content showing every feature
-// Both are original and fictional; neither reproduces any book. Run:
+//   rules/templates/forged/   a crew and its lair, Forged in the Dark: Crew and Lair (rules/forged)
+//                             without its invented city, for a group to make its own variant
+// The first two are original and fictional, neither reproduces any book; the third carries the
+// Blades in the Dark SRD's mechanics (CC-BY-3.0) with its attribution. Run:
 //   docker run --rm -u $(id -u):$(id -g) -v $PWD:/w -w /w node:22-slim node tools/templates.mjs
-import { mkdirSync, writeFileSync, readdirSync, rmSync } from 'node:fs';
-import { blankModel, toPackage, ensureIds } from '../js/book.js';
+import { mkdirSync, writeFileSync, readdirSync, rmSync, readFileSync } from 'node:fs';
+import { blankModel, toPackage, ensureIds, fromPackage } from '../js/book.js';
 
 const root = new URL('..', import.meta.url).pathname;
 
@@ -120,3 +123,18 @@ ex.attack = {
   modifiers: [{ facility: 'bell-tower', dice: -1, each: false }], foes: [],
 };
 write('example', ex);
+
+// ---- Forged in the Dark: Crew and Lair, less the city we invented for it (factions, districts)
+const files = {};
+for (const f of readdirSync(`${root}rules/forged`)) if (/\.(toml|gbx)$/.test(f)) files[f] = readFileSync(`${root}rules/forged/${f}`, 'utf8');
+const fitd = fromPackage(files);
+fitd.meta = {
+  ...fitd.meta, id: 'our-crew-rules', name: 'Our crew rules (Forged in the Dark)', name_it: 'Le regole della nostra banda (Forged in the Dark)', version: '1.0.0',
+  text: 'A crew and its lair, Forged in the Dark: the SRD’s mechanics and lair upgrades, ready for your own crew types, claims, factions and city (or a ship and its systems).',
+  source: 'The Blades in the Dark SRD (https://bladesinthedark.com, CC-BY-3.0), in OpenBastion’s words: add your own book’s.',
+};
+fitd.crew.factions = [];
+fitd.crew.districts = [];
+fitd.crew.name = 'Our crew';
+fitd.crew.name_it = 'La nostra banda';
+write('forged', fitd);

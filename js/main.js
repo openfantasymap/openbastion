@@ -1368,7 +1368,7 @@ async function openRules() {
       ${room ? `<p><b>${L('This room’s rules', 'Le regole di questa stanza')}:</b> ${esc(c.packages.find((p) => p.room)?.name || '')} <small>${L('(from the Dungeon Master: read only)', '(dal Master: sola lettura)')}</small> <button id="rRoomView">${L('Read them', 'Leggile')}</button></p>` : ''}
       ${lib.length ? `<ul class="lib">${lib.map((e) => `<li><b>${esc(e.name)}</b> <small>${esc(new Date(e.updated).toLocaleString(getLang() === 'it' ? 'it-IT' : 'en-GB'))}${state.rules.packages.some((p) => p.hash === e.hash) ? L(' · in use', ' · in uso') : ''}</small>
         <span><button data-edit="${esc(e.id)}">${L('Edit', 'Modifica')}</button>${dm ? `<button data-use="${esc(e.id)}">${L('Use…', 'Usa…')}</button>` : ''}<button data-del="${esc(e.id)}" class="danger" aria-label="${L('Delete', 'Elimina')}">✕</button></span></li>`).join('')}</ul>` : `<p class="small">${L('No rules of your own yet.', 'Ancora nessuna regola vostra.')}</p>`}
-      <div class="row"><button class="primary" id="rNew">${L('Create new (blank)', 'Crea nuove (vuote)')}</button><button id="rExample">${L('Start from the invented example', 'Parti dall’esempio inventato')}</button><button id="rImportOwn">${L('Import a package file', 'Importa un file del pacchetto')}</button></div>
+      <div class="row"><button class="primary" id="rNew">${L('Create new (blank)', 'Crea nuove (vuote)')}</button><button id="rExample">${L('Start from the invented example', 'Parti dall’esempio inventato')}</button><button id="rForged" title="${esc(L('A crew and its lair: the Blades in the Dark SRD’s mechanics, for your own crew types, claims, factions and city', 'Una banda e il suo covo: le meccaniche dello SRD di Blades in the Dark, per i vostri tipi di banda, rivendicazioni, fazioni e città'))}">${L('Start from the Forged in the Dark template', 'Parti dal modello Forged in the Dark')}</button><button id="rImportOwn">${L('Import a package file', 'Importa un file del pacchetto')}</button></div>
       ${gone.length ? `<details><summary class="small">${L('Deleted (kept as backups)', 'Eliminate (tenute come copie)')}</summary><ul>${gone.map((g) => `<li>${esc(g.name)} <button data-undel="${g.key}">${L('Restore', 'Ripristina')}</button></li>`).join('')}</ul></details>` : ''}
       ${LIB ? '' : `<p class="warn">${L('This browser keeps no IndexedDB: export your rules to a file to keep them.', 'Questo browser non ha IndexedDB: esportate le regole in un file per conservarle.')}</p>`}
       <input type="file" id="fOwn" accept=".json,application/json" hidden>
@@ -1389,6 +1389,13 @@ async function openRules() {
       const m = fromPackage(files);
       m.meta.id = 'my-example-keep';
       editRules(null, m);
+    } catch (e) { toast(e.message, 'bad'); }
+  };
+  $('rForged').onclick = async () => {
+    try {
+      const files = {};
+      for (const f of ['package.toml', 'params.toml', 'book.toml', 'crew.toml', 'book.gbx']) files[f] = await readText(`rules/templates/forged/${f}`);
+      editRules(null, fromPackage(files));
     } catch (e) { toast(e.message, 'bad'); }
   };
   $('rImportOwn').onclick = () => $('fOwn').click();
