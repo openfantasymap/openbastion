@@ -95,7 +95,14 @@ export function lineText(l, state, ctx) {
     case 'unplanned': return L('A room taken off the plan.', 'Una stanza tolta dalla pianta.');
     case 'opening': return l.t2 ? L(`A ${OPEN_EN[l.t2] || l.t2} drawn on the plan.`, `${OPEN_IT[l.t2] || l.t2} disegnata sulla pianta.`) : L('An opening walled up.', 'Un’apertura murata.');
     case 'stairs': return l.on ? L('Stairs drawn on the plan.', 'Scale disegnate sulla pianta.') : L('Stairs taken off the plan.', 'Scale tolte dalla pianta.');
-    case 'styled': return L('The building’s style changed.', 'Cambiato lo stile dell’edificio.');
+    case 'styled': {
+      const en = { stone: 'stone keep', timber: 'timber hall', dwarven: 'dwarven hold', elven: 'elven spire', desert: 'desert fort' };
+      const it = { stone: 'mastio di pietra', timber: 'sala di legno', dwarven: 'rocca nanica', elven: 'guglia elfica', desert: 'forte del deserto' };
+      const room = l.rid && state.plan?.rooms[l.rid];
+      const what = room ? L(`${room.name || `room ${room.id}`}’s wing`, `L’ala di ${room.name || `stanza ${room.id}`}`) : L('The building', 'L’edificio');
+      const to = l.style ? L(en[l.style] || l.style, it[l.style] || l.style) : L('the building’s own', 'quello dell’edificio');
+      return l.from ? L(`${what}: from ${en[l.from] || l.from} to ${to}.`, `${what}: da ${it[l.from] || l.from} a ${to}.`) : L(`${what}: now ${to}.`, `${what}: ora ${to}.`);
+    }
     case 'imported': return L(`A plan imported (${l.rooms} rooms).`, `Pianta importata (${l.rooms} stanze).`);
     case 'pruned': return L(`${l.open + l.stairs} opening(s) or stairs no longer had a wall or room and went.`, `${l.open + l.stairs} aperture o scale non avevano più un muro o una stanza e sono sparite.`);
     case 'raise': return l.days ? L(`Raising a ${KIND_EN[l.kind] || 'room'} (${l.n} squares): ${l.days} days.`, `Si costruisce: ${(KIND_IT[l.kind] || 'stanza').toLowerCase()} (${l.n} quadretti), ${l.days} giorni.`) : L(`A ${KIND_EN[l.kind] || 'room'} built (${l.n} squares).`, `${KIND_IT[l.kind] || 'Stanza'} costruita (${l.n} quadretti).`);

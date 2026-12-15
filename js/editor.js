@@ -53,7 +53,7 @@ const W = {
       advanced: 'The files these forms make: an ordinary GlassBox package (RULES-FORMAT.md). You can read and download them, edit them by hand and import them again (menu › Rules › Import your own rules).',
     },
     name: 'Name', nameIt: 'Name in Italian (optional)', id: 'Id', version: 'Version', source: 'Your book (title, edition)', sourcePh: 'e.g. the book your group owns', description: 'Description (optional)',
-    turn: 'Days in a turn', turnDefault: 'OpenBastion’s 10 days', turn7: '7 days', turnOther: 'Other', startCoin: 'Starting coin (gp)', startLevel: 'Characters start at level', spaceUnit: 'Unit of space', spaceUnitPh: 'e.g. squares',
+    turn: 'Days in a turn', turnDefault: 'OpenBastion’s 10 days', turn7: '7 days', turnOther: 'Other', startCoin: 'Starting coin (gp)', startLevel: 'Characters start at level', spaceUnit: 'Unit of space', spaceUnitPh: 'e.g. squares', spaceSquares: 'One building: 5-ft squares per unit of space (1 if blank)', roomFit: 'One building: a room too small for its size', fitRefuse: 'is refused', fitWarn: 'is allowed with a warning', fitOff: 'is not checked', furnish: 'One building: furnished as', roomKind: 'One building: stands in', furnishAuto: 'by its name (or plain)', roomsAny: 'any room, tower or yard', roomsRoom: 'a walled room (or tower)', roomsCellar: 'a cellar', roomsTower: 'a tower', roomsYard: 'a yard',
     landCosts: 'Land and digging (OpenBastion’s map)', tileCost: 'A tile (gp)', villageCost: 'A village tile (gp)', digCost: 'Digging, per cell (gp)',
     switches: 'On when a bastion starts', useGates: 'Level gates', useEvents: 'Event tables', useAttacks: 'Attacks',
     add: '+ Add', remove: 'Remove', up: 'Move up', down: 'Move down', duplicate: 'Duplicate', none: '— none —', empty: 'Nothing here yet.',
@@ -103,7 +103,7 @@ const W = {
       advanced: 'I file che questi moduli producono: un normale pacchetto GlassBox (RULES-FORMAT.md). Potete leggerli e scaricarli, modificarli a mano e importarli di nuovo (menu › Regole › Importa le tue regole).',
     },
     name: 'Nome', nameIt: 'Nome in italiano (facoltativo)', id: 'Id', version: 'Versione', source: 'Il vostro manuale (titolo, edizione)', sourcePh: 'es. il manuale che il gruppo possiede', description: 'Descrizione (facoltativa)',
-    turn: 'Giorni per turno', turnDefault: 'I 10 giorni di OpenBastion', turn7: '7 giorni', turnOther: 'Altro', startCoin: 'Monete iniziali (mo)', startLevel: 'I personaggi iniziano al livello', spaceUnit: 'Unità di spazio', spaceUnitPh: 'es. quadretti',
+    turn: 'Giorni per turno', turnDefault: 'I 10 giorni di OpenBastion', turn7: '7 giorni', turnOther: 'Altro', startCoin: 'Monete iniziali (mo)', startLevel: 'I personaggi iniziano al livello', spaceUnit: 'Unità di spazio', spaceUnitPh: 'es. quadretti', spaceSquares: 'Un solo edificio: quadretti da 5 piedi per unità di spazio (1 se vuoto)', roomFit: 'Un solo edificio: una stanza troppo piccola per la sua dimensione', fitRefuse: 'è rifiutata', fitWarn: 'è permessa con un avviso', fitOff: 'non è controllata', furnish: 'Un solo edificio: arredata come', roomKind: 'Un solo edificio: sorge in', furnishAuto: 'secondo il nome (o semplice)', roomsAny: 'qualsiasi stanza, torre o cortile', roomsRoom: 'una stanza murata (o torre)', roomsCellar: 'una cantina', roomsTower: 'una torre', roomsYard: 'un cortile',
     landCosts: 'Terre e scavi (la mappa di OpenBastion)', tileCost: 'Una casella (mo)', villageCost: 'Una casella di villaggio (mo)', digCost: 'Scavo, per cella (mo)',
     switches: 'Acceso quando nasce un bastione', useGates: 'Livelli richiesti', useEvents: 'Tabelle degli eventi', useAttacks: 'Attacchi',
     add: '+ Aggiungi', remove: 'Rimuovi', up: 'Su', down: 'Giù', duplicate: 'Duplica', none: '— nessuno —', empty: 'Ancora niente.',
@@ -143,6 +143,12 @@ function T(key, vars) {
 
 /** An item's name in the current language (its Italian one when there is one). */
 const nm = (x) => (getLang() === 'it' && x?.name_it) || x?.name || x?.id || '';
+// One building: the furnishing sets (data/furnishing.json) a facility can be drawn with, and the
+// kinds of room it can stand in.
+let SETS = null;
+if (typeof window !== 'undefined' && typeof fetch === 'function') fetch('data/furnishing.json').then((r) => r.json()).then((d) => { SETS = d.sets; }).catch(() => {});
+const FURNISH_SETS = () => [['', T('furnishAuto')], ...Object.entries(SETS || {}).map(([id, x]) => [id, nm(x)])];
+const ROOM_KINDS = () => [['', T('roomsAny')], ['room', T('roomsRoom')], ['cellar', T('roomsCellar')], ['tower', T('roomsTower')], ['yard', T('roomsYard')]];
 
 const SECTIONS = ['settings', 'categories', 'sizes', 'levels', 'orders', 'goods', 'facilities', 'events', 'attacks', 'try', 'share', 'advanced'];
 
@@ -593,6 +599,8 @@ class Editor {
       ${this.input('settings.start_coin', { label: T('startCoin'), type: 'number', attrs: 'min="0"' })}
       ${this.input('settings.start_level', { label: T('startLevel'), type: 'number', attrs: 'min="0" max="30"' })}
       ${this.input('settings.space_unit', { label: T('spaceUnit'), ph: T('spaceUnitPh') })}
+      ${this.input('settings.space_squares', { label: T('spaceSquares'), type: 'number', attrs: 'min="0" step="any"' })}
+      ${this.select('settings.room_fit', [['', T('fitRefuse')], ['warn', T('fitWarn')], ['off', T('fitOff')]], { label: T('roomFit') })}
     </div>
     <h4>${esc(T('switches'))}</h4>
     <div class="ed-checks">${this.check_('settings.use.gates', T('useGates'))}${this.check_('settings.use.events', T('useEvents'))}${this.check_('settings.use.attacks', T('useAttacks'))}</div>
@@ -699,6 +707,8 @@ class Editor {
         ${this.input(`${P}.hirelings`, { label: T('hirelings'), type: 'number', attrs: 'min="0"' })}
         <label class="ed-f"><span>${esc(T('ownCost'))}</span><span class="ed-pair"><input type="number" min="0" data-path="${P}.cost" data-type="cost" value="${esc(f.cost?.coin ?? '')}" placeholder="${esc(T('coin'))}" size="6" aria-label="${esc(T('coin'))}" data-rerender="1">${f.cost ? `<input type="number" min="0" data-path="${P}.cost.days" data-type="num" value="${esc(f.cost.days ?? 0)}" size="4" aria-label="${esc(T('days'))}"> ${esc(T('days'))}` : ''}</span></label>
         ${this.input(`${P}.source`, { label: T('sourcePage'), ph: T('sourcePagePh') })}
+        ${this.select(`${P}.furnish`, FURNISH_SETS(), { label: T('furnish') })}
+        ${this.select(`${P}.rooms`, ROOM_KINDS(), { label: T('roomKind') })}
       </div>
       <label class="ed-f wide"><span>${esc(T('notes'))}</span><textarea data-path="${P}.notes" rows="2">${esc(f.notes)}</textarea></label>
       <h4>${esc(T('orders'))}</h4>

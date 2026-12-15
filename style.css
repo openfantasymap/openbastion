@@ -194,6 +194,7 @@ legend { font-weight: 600; padding: 0 4px; }
   #who b { font-size: .98rem; }
   #stores { top: 50px; }
   .viewswitch { top: auto; bottom: calc(var(--dock-h) + 10px); right: 10px; }
+
   #guide { top: auto; bottom: calc(var(--dock-h) + 8px); left: 8px; width: calc(100vw - 168px); max-height: 24vh; font-size: .8rem; padding: 4px 10px 6px; }
   #guide .g-steps, #guide > p, .g-head { display: none; }
   .g-goal { font-size: .72rem; }
@@ -201,6 +202,7 @@ legend { font-weight: 600; padding: 0 4px; }
   #guide button.go { margin-top: 3px; min-height: 30px; padding: 3px 8px; }
   #guide .g-advice { margin: 2px 0; font-size: .8rem; }
   #toasts { top: 104px; bottom: auto; }
+  body[data-view="plan"] #toasts, body[data-view="house"] #toasts { top: 148px; }
   .tab { font-size: .7rem; }
   .sheet-card { left: 6px; right: 6px; width: auto; top: 96px; bottom: 6px; max-height: none; z-index: 14; }
   .menu { grid-template-columns: 1fr; }
@@ -212,6 +214,37 @@ body.touch .flabel { font-size: .7rem; }
 
 /* ---- the printed sheet: shown only when printing */
 #print { display: none; }
+
+/* ---- one building: the blueprint editor and the 3D building */
+body[data-view="plan"] { background: #efe6d0; }
+body[data-view="house"] { background: #9cc5e6; }
+#siteBar { position: fixed; right: 10px; bottom: calc(var(--dock-h) + 10px); z-index: 9; display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 4px; max-width: 60vw; background: #f6efddee; border: 1px solid var(--line); border-radius: 12px; padding: 4px 6px; box-shadow: var(--shadow); }
+#siteBar .sb-lbl { font-size: .72rem; text-transform: uppercase; letter-spacing: .05em; color: #6b5a40; margin-right: 2px; }
+#siteBar button { min-height: 30px; padding: 2px 9px; font-size: .86rem; }
+#siteBar button.on { background: var(--slate); color: #fff; border-color: #1c2418; }
+.plan-head { display: flex; justify-content: space-between; align-items: center; gap: 6px; margin-bottom: 4px; }
+.tools { display: grid; grid-template-columns: repeat(auto-fill, minmax(76px, 1fr)); gap: 5px; }
+.tool { display: flex; flex-direction: column; align-items: center; gap: 1px; padding: 4px 2px; min-height: 52px; font-size: .78rem; line-height: 1.1; }
+.tool .ti { font-size: 1.15rem; }
+.tool.on { outline: 2px solid var(--gold); background: #fff5d6; font-weight: 600; }
+.plan-hint { margin: 6px 0 2px; padding: 5px 8px; border-radius: 8px; background: #fff8e6; border: 1px solid #e3d3a8; }
+.plan-hint.bad { background: #fbe3dd; border-color: #e1a597; color: var(--bad); }
+.fitline { margin: 2px 0; font-size: .84rem; font-weight: 600; }
+.fitline.ok { color: var(--good); }
+.fitline.low { color: var(--bad); }
+.room-more { margin-top: 8px; }
+.room-more summary { cursor: pointer; color: #5b4a35; }
+.seg.styles { flex-wrap: wrap; }
+.seg.styles button { border-radius: 8px !important; margin: 2px; }
+fieldset.site .preset b { font-size: 1rem; }
+@media (max-width: 640px) {
+  #siteBar { bottom: auto; top: 100px; right: 8px; max-width: calc(100vw - 16px); flex-wrap: nowrap; padding: 3px 4px; gap: 3px; }
+  #siteBar .sb-lbl { display: none; }
+  #siteBar button { min-height: 28px; padding: 1px 7px; font-size: .8rem; }
+  .tools { grid-template-columns: repeat(4, 1fr); gap: 4px; }
+  .tool { min-height: 46px; font-size: .72rem; }
+}
+
 @media print {
   @page { size: A4; margin: 12mm; }
   html, body { overflow: visible; height: auto; background: #fff !important; }

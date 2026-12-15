@@ -3,7 +3,7 @@
 // render it too; style.css's print rules lay it out for paper, in black and white.
 import { t, tr, num, getLang } from './i18n.js';
 import { lineText, resName, facName, defenderName, charName, sizeName } from './text.js';
-import { abovePlan, belowPlan, storeyPlan, storeysOf, storeyName } from './plan.js';
+import { abovePlan, belowPlan, storeyPlan, storeysOf, storeyName, planBounds } from './plan.js';
 import { rectCells } from './blueprint.js';
 import { defenseOf, areaOf, staffAt, staffRoom, facDef, seasonOf, turnDays, housing, storageCap, sizeOf, levelOf } from './engine.js';
 
@@ -93,7 +93,7 @@ function buildingMaps(state, ctx, images, map) {
   const L2 = (en, it) => (getLang() === 'it' ? it : en);
   const storeys = storeysOf(state.plan);
   let plans = [];
-  try { plans = storeys.map((s) => ({ s, svg: storeyPlan(state, ctx, s) })); } catch { /* a picture-less sheet */ }
+  try { const bounds = planBounds(state.plan); plans = storeys.map((s) => ({ s, svg: storeyPlan(state, ctx, s, { bounds }) })); } catch { /* a picture-less sheet */ }
   const style = { stone: L2('stone keep', 'mastio di pietra'), timber: L2('timber hall', 'sala di legno'), dwarven: L2('dwarven hold', 'rocca nanica'), elven: L2('elven spire', 'guglia elfica'), desert: L2('desert fort', 'forte del deserto') }[state.plan.style] || state.plan.style;
   return `<p class="sh-site">${L2('One building', 'Un solo edificio')}: ${esc(style)} · ${L2('one square is 5 feet', 'un quadretto è 5 piedi')}</p>
     <div class="sh-maps sh-storeys">${images.building ? map(images.building, null, L2('The building', 'L’edificio'), 'building') : ''}${plans.map((p) => map(null, p.svg, storeyName(p.s, getLang()), `storey s${p.s + 1}`)).join('')}</div>`;

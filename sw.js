@@ -16,6 +16,7 @@ const CORE = [
   './', 'index.html', 'style.css', 'manifest.webmanifest', 'achievements.json',
   'js/main.js', 'js/views.js', 'js/engine.js', 'js/package.js', 'js/places.js', 'js/script.js', 'js/schema.js', 'js/dice.js',
   'js/party.js', 'js/saves.js', 'js/sheet.js', 'js/text.js', 'js/i18n.js', 'js/realtime.js', 'js/wavedash.js', 'js/install.js',
+  'js/blueprint.js', 'js/building/view.js', 'js/building/editor.js', 'js/building/furnish.js', 'js/building/dwellings.js', 'data/furnishing.json',
   'js/book.js', 'js/editor.js', 'js/library.js', 'js/plan.js', 'js/paste.js', 'js/pastebox.js', 'js/extract.js', 'js/openrouter.js', 'openrouter-callback.html',
   'rules/templates/example/package.toml', 'rules/templates/example/params.toml', 'rules/templates/example/book.toml', 'rules/templates/example/book.gbx',
   'js/glassbox/glassbox.js', 'js/glassbox/toml.js', 'js/glassbox/params.js', 'js/glassbox/rng.js', 'js/glassbox/fingerprint.js',

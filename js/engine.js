@@ -1321,7 +1321,12 @@ function run(state, ctx, cmd, by) {
       say({ t: 'enlarge', fid: f.id, type: f.type, days, by });
       break;
     }
-    case 'plan': say(...planCommand(state, ctx, cmd, by)); break;
+    case 'plan': {
+      // Drawing is planning: the plan's own changes are not the turn's news (an import and a new
+      // style are).
+      for (const l of planCommand(state, ctx, cmd, by)) { if (l.t === 'imported' || l.t === 'styled') say(l); else lines.push(l); }
+      break;
+    }
     case 'raise': {
       // A room of the plan built with no facility in it (a passage, a stair hall, a yard's wall).
       if (state.site !== 'building') fail('site', 'This bastion is not one building');
@@ -1677,16 +1682,20 @@ function planCommand(state, ctx, cmd, by) {
     }
     case 'style': {
       if (!STYLES.includes(cmd.style) && !(cmd.id && cmd.style === null)) fail('style', 'Unknown style');
+      let from;
       if (cmd.id) {
         const room = plan.rooms[cmd.id] || fail('noroom', 'No such room');
         const f = facilityIn(state, room.id);
         if (f) canTouch(state, f, by);
+        from = room.style || null;
         if (cmd.style) room.style = cmd.style; else delete room.style;
       } else {
         if (by !== DM) fail('dm', 'Only the Dungeon Master can do that');
+        from = plan.style;
         plan.style = cmd.style;
       }
-      lines.push({ t: 'styled', style: cmd.style, rid: cmd.id || null, by });
+      // Nothing to say when nothing changed (choosing the style it has).
+      if (from !== (cmd.style || null)) lines.push({ t: 'styled', style: cmd.style, from, rid: cmd.id || null, by });
       break;
     }
     case 'name': {

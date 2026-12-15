@@ -6,8 +6,13 @@ import { readShipped, loadPackages, compileRules, RulesError, togglesOf, package
 import {
   createBastion, apply, CommandError, DM, landPreview, facDef, areaOf, staffAt, staffRoom, canBuild, enlargeSpots, defenseOf, housing,
   recruitable, seasonOf, turnDays, tileCost, digCost, facilityAt, gateOf, storageCap, mapAt, creatureOf, threatOf, fingerprint,
-  rulesRecord, sizeOf, nextSize, levelOf, allowance,
+  rulesRecord, sizeOf, nextSize, levelOf, allowance, roomFit, roomOf, roomCost, roomDays, squaresNeeded, fitMode,
 } from './engine.js';
+import * as BP from './blueprint.js';
+import { BuildingView, STYLE } from './building/view.js';
+import { PlanEditor } from './building/editor.js';
+import { importDwellings, exportDwellings } from './building/dwellings.js';
+import { storeyName } from './plan.js';
 import { Library } from './library.js';
 import { openEditor } from './editor.js';
 import { blankModel, fromPackage, readRulesFile, toPackage, NOTICE } from './book.js';
@@ -46,6 +51,8 @@ const ui = {
   tab: 'build', view: 'above', style: 'dungeon', guide: store.get('openbastion.guide') !== 'off',
   mode: { above: { t: 'select' }, below: { t: 'select' } },
   card: null, hover: null, selected: null, rot: 0, optIdx: 0, touch: false, me: DM,
+  // One building: the editor's tool and storey, the 3D view's options, and the undo of plan changes.
+  site: { tool: 'select', storey: 0, cut: 'all', night: false, furniture: true, undo: [], hint: '', bad: false },
 };
 let party = null;
 let room = null;
@@ -108,7 +115,7 @@ function explain(e) {
 let lastTurns = 0;
 function changed({ cmd, lines } = {}) {
   save();
-  views.sync(state, ctx());
+  syncViews();
   if (cmd?.op === 'advance' || state.log.length !== lastTurns) {
     const fresh = state.log.slice(lastTurns);
     lastTurns = state.log.length;
@@ -187,6 +194,14 @@ function renderStores() {
 
 function renderViewSwitch() {
   const b = $('bView');
+  if (isBuilding()) {
+    b.innerHTML = ui.view === 'plan' ? `<span class="arr">◆</span> ${esc(L('See it in 3D', 'Vedilo in 3D'))}` : `<span class="arr">▦</span> ${esc(L('The plan', 'La pianta'))}`;
+    b.title = ui.view === 'plan' ? L('The building rising from the plan', 'L’edificio che sorge dalla pianta') : L('Back to the blueprint', 'Torna alla pianta');
+    document.body.dataset.view = ui.view;
+    renderSiteBar();
+    return;
+  }
+  $('siteBar').hidden = true;
   b.innerHTML = ui.view === 'above' ? `<span class="arr">▼</span> ${esc(t('goBelow'))}` : `<span class="arr">▲</span> ${esc(t('goAbove'))}`;
   b.title = ui.view === 'above' ? t('stairs') : t('stairsUp');
   document.body.dataset.view = ui.view;
@@ -194,6 +209,7 @@ function renderViewSwitch() {
 
 // The step guide: where a new bastion is, and the one thing to do next.
 function steps() {
+  if (isBuilding()) return buildingSteps();
   if (ctx().sys) {
     // A bastion system: land to build on, a facility from the book, an order, a turn.
     const facs = Object.values(state.facilities);
@@ -249,6 +265,15 @@ function renderGuide() {
        <ol class="g-steps">${list.map((s) => `<li class="${s.done ? 'done' : s === next ? 'now' : ''}">${s.done ? '✓ ' : ''}${esc(t(`steps.${s.id}`))}</li>`).join('')}</ol>
        <button class="go" id="bGuideGo">${esc(t('steps.' + next.id))} →</button>`
     : `<div class="g-phase">${esc(t('phase6'))}</div><ul class="g-advice">${advice().map((a) => `<li>${esc(a)}</li>`).join('')}</ul>`;
+  if (isBuilding() && next) {
+    g.innerHTML = `<div class="g-goal">${esc(t('goal'))}</div><div class="g-head"><span>${esc(t('guide'))}</span></div><button class="mini g-hide" id="bGuideHide" aria-label="${esc(t('guideHide'))}" title="${esc(t('guideHide'))}">–</button>
+      <div class="g-phase">${esc(next.title)}</div><p>${esc(next.text)}</p>
+      <ol class="g-steps">${list.map((s) => `<li class="${s.done ? 'done' : s === next ? 'now' : ''}">${s.done ? '✓ ' : ''}${esc(s.label)}</li>`).join('')}</ol>
+      <button class="go" id="bGuideGo">${esc(next.label)} →</button>`;
+    $('bGuideHide').onclick = () => { ui.guide = false; store.set('openbastion.guide', 'off'); render(); };
+    $('bGuideGo').onclick = () => { next.go(); render(); };
+    return;
+  }
   g.innerHTML = `<div class="g-goal">${esc(t('goal'))}</div><div class="g-head"><span>${esc(t('guide'))}</span></div><button class="mini g-hide" id="bGuideHide" aria-label="${esc(t('guideHide'))}" title="${esc(t('guideHide'))}">–</button>${body}`;
   $('bGuideHide').onclick = () => { ui.guide = false; store.set('openbastion.guide', 'off'); render(); };
   if (next) $('bGuideGo').onclick = () => { next.go(); render(); };
@@ -300,6 +325,7 @@ function thumb(which, key, draw) {
 }
 
 function panelBuild() {
+  if (isBuilding()) return ui.view === 'plan' ? panelPlan() : panelHouse();
   const c = ctx();
   if (ui.view === 'above') {
     const cur = ui.mode.above.t === 'lay' ? kindKey(ui.mode.above.kind) : '';
@@ -351,9 +377,9 @@ function facLine(f) {
   if (c.sys) {
     const z = sizeOf(c, f);
     const cat = c.sys.categories[d.category];
-    return `<button class="fac-row ${f.status}" data-open="${f.id}"><b>${esc(tr(d))}</b><span>${esc([cat ? tr(cat) : '', z ? sizeName(c, z.id) : '', f.owner ? charName(state, f.owner) : ''].filter(Boolean).join(' · '))}</span><span class="st">${esc(status)}</span>${d.hirelings ? `<span class="pp">${esc(t('staff'))} ${d.hirelings}</span>` : ''}</button>`;
+    return `<button class="fac-row ${f.status}" data-open="${f.id}"><b>${esc(tr(d))}</b><span>${esc([cat ? tr(cat) : '', z ? sizeName(c, z.id) : '', f.owner ? charName(state, f.owner) : '', f.at[0].startsWith('r:') ? roomWhereText(f) : ''].filter(Boolean).join(' · '))}</span><span class="st">${esc(status)}</span>${d.hirelings ? `<span class="pp">${esc(t('staff'))} ${d.hirelings}</span>` : ''}</button>`;
   }
-  return `<button class="fac-row ${f.status}" data-open="${f.id}"><b>${esc(tr(d))}</b><span>${esc(f.view === 'above' ? t('above') : t('below'))}${f.owner ? ` · ${esc(charName(state, f.owner))}` : ''}</span><span class="st">${esc(status)}</span>${staff ? `<span class="pp">${esc(t('staff'))} ${staff}</span>` : ''}</button>`;
+  return `<button class="fac-row ${f.status}" data-open="${f.id}"><b>${esc(tr(d))}</b><span>${esc(f.at[0].startsWith('r:') ? roomWhereText(f) : f.view === 'above' ? t('above') : t('below'))}${f.owner ? ` · ${esc(charName(state, f.owner))}` : ''}</span><span class="st">${esc(status)}</span>${staff ? `<span class="pp">${esc(t('staff'))} ${staff}</span>` : ''}</button>`;
 }
 
 function panelFacilities() {
@@ -506,7 +532,11 @@ function renderCard() {
   el.hidden = false;
   let body = '';
   const title = placeTitle(key);
-  if (f) body = c.sys ? bookFacilityCard(f) : facilityCard(f);
+  if (key.startsWith('r:')) {
+    const room = roomOf(state, key);
+    if (!room) { ui.card = null; el.hidden = true; return; }
+    body = roomCard(room, f);
+  } else if (f) body = c.sys ? bookFacilityCard(f) : facilityCard(f);
   else if (c.sys) body = bookBuildList(key);
   else {
     const opts = Object.values(c.cat.facilities).filter((d) => (key.startsWith('a:') ? d.where !== 'below' : d.where !== 'above'));
@@ -590,6 +620,10 @@ function bookFacilityCard(f) {
 }
 
 function placeTitle(key) {
+  if (key.startsWith('r:')) {
+    const room = roomOf(state, key);
+    return room ? `${roomName(room)} · ${storeyName(room.s, getLang())}` : key;
+  }
   if (key.startsWith('a:')) {
     const [q, r] = key.slice(2).split(',').map(Number);
     const tile = aboveState(state.above).tiles[Dorf.key(q, r)];
@@ -640,7 +674,7 @@ function facilityCard(f) {
     ${orderRows ? `<h4>${esc(t('order'))}</h4>${orderRows}` : ''}
     ${housed.length ? `<h4>${esc(t('defenders'))}</h4><p>${esc(housed.map((x) => defenderName(c, x.kind)).join(', '))}</p>` : ''}
     <div class="card-actions">
-      ${d.start && f.view === 'above' ? `<button data-go="below">▼ ${esc(t('goBelow'))}</button>` : ''}
+      ${d.start && f.view === 'above' && !isBuilding() ? `<button data-go="below">▼ ${esc(t('goBelow'))}</button>` : ''}
       ${mine && f.status === 'ready' && !f.pending ? `<button data-enlarge="${f.id}">${esc(t('enlarge'))} <small>${esc(enlargeCost)}</small></button>` : ''}
       ${f.pending ? `<span class="small">${getLang() === 'it' ? 'Ampliamento' : 'Enlarging'}: ${f.pending.left} ${getLang() === 'it' ? 'giorni' : 'days'}</span>` : ''}
       ${mine && f.status === 'damaged' ? `<button class="primary" data-repair="${f.id}">${esc(t('repair'))} <small>${esc(repairCost)}</small></button>` : ''}
@@ -653,6 +687,7 @@ function facilityCard(f) {
 
 function wirePanel() {
   const p = $('panel');
+  if (isBuilding()) wireSitePanel(p);
   p.querySelectorAll('[data-lay]').forEach((b) => { b.onclick = () => { const k = JSON.parse(b.dataset.lay); for (const x of Object.keys(k)) if (k[x] === undefined || k[x] === null) delete k[x]; setMode('above', { t: 'lay', kind: k }); render(); }; });
   p.querySelectorAll('[data-dig]').forEach((b) => { b.onclick = () => { setMode('below', { t: 'dig', kind: b.dataset.dig }); render(); }; });
   p.querySelectorAll('[data-style]').forEach((b) => { b.onclick = () => { ui.style = b.dataset.style; if (ui.mode.below.t === 'dig') setMode('below', { ...ui.mode.below }); render(); }; });
@@ -693,21 +728,23 @@ function wireCard() {
   if ($('sBuildFor')) $('sBuildFor').onchange = (e) => { ui.buildFor = e.target.value || null; renderCard(); };
   const f = ui.card && facilityAt(state, ui.card);
   el.querySelectorAll('[data-bookorder]').forEach((b) => { b.onclick = () => { const o = b.dataset.bookorder; const sel = el.querySelector(`select[data-option="${o}"]`); act({ op: 'order', fid: f.id, order: o || null, ...(sel ? { option: sel.value } : {}) }); }; });
-  el.querySelectorAll('[data-bookenlarge]').forEach((b) => { b.onclick = () => act({ op: 'enlarge', fid: f.id }); });
+  el.querySelectorAll('[data-bookenlarge]').forEach((b) => { b.onclick = () => (isBuilding() ? enlargeOnPlan(f) : act({ op: 'enlarge', fid: f.id })); });
   el.querySelectorAll('[data-hire]').forEach((b) => { b.onclick = () => act({ op: 'hire', fid: f.id, role: b.dataset.hire }); });
   el.querySelectorAll('[data-assign]').forEach((b) => { b.onclick = () => act({ op: 'assign', sid: b.dataset.assign, fid: f.id }); });
   el.querySelectorAll('[data-dismiss]').forEach((b) => { b.onclick = () => act({ op: 'dismiss', sid: b.dataset.dismiss }); });
   el.querySelectorAll('input[name=ord]').forEach((r) => { r.onchange = () => act({ op: 'order', fid: f.id, order: r.value || null }); });
   el.querySelectorAll('[data-owner]').forEach((s) => { s.onchange = () => act({ op: 'give', fid: f.id, owner: s.value || null }); });
-  el.querySelectorAll('[data-enlarge]').forEach((b) => { b.onclick = () => { setMode(f.view, { t: 'enlarge', fid: f.id }); ui.card = null; render(); toast(t('enlargeHint')); }; });
+  el.querySelectorAll('[data-enlarge]').forEach((b) => { b.onclick = () => { if (isBuilding()) { enlargeOnPlan(f); return; } setMode(f.view, { t: 'enlarge', fid: f.id }); ui.card = null; render(); toast(t('enlargeHint')); }; });
+  wireRoomCard(el, f);
   el.querySelectorAll('[data-repair]').forEach((b) => { b.onclick = () => act({ op: 'repair', fid: f.id }); });
   el.querySelectorAll('[data-demolish]').forEach((b) => { b.onclick = () => { if (confirm(`${t('demolish')}?`)) { act({ op: 'demolish', fid: f.id }); ui.card = null; } }; });
-  el.querySelectorAll('[data-go]').forEach((b) => { b.onclick = () => { ui.card = null; switchView('below'); render(); }; });
+  el.querySelectorAll('[data-go]').forEach((b) => { b.onclick = () => { ui.card = null; switchView(isBuilding() ? 'plan' : 'below'); render(); }; });
 }
 
 function openFacility(fid) {
   const f = state.facilities[fid];
   if (!f) return;
+  if (isBuilding()) { openRoomCard(f.at[0]); return; }
   if (f.view !== ui.view) switchView(f.view);
   ui.card = f.at[0];
   views.focus(f.at[0], state);
@@ -728,7 +765,7 @@ function setMode(which, m) {
 }
 
 function refreshSpots() {
-  if (!state) return;
+  if (!state || isBuilding()) return;
   spots = new Map();
   const m = ui.mode[ui.view];
   if (ui.view === 'above') {
@@ -752,6 +789,7 @@ function refreshSpots() {
 }
 
 function refreshGhost() {
+  if (isBuilding()) return;
   const m = ui.mode[ui.view];
   const c = ui.touch ? ui.selected : ui.hover;
   if (ui.view === 'above') {
@@ -803,6 +841,12 @@ async function placeAt(cell) {
 const placeSelected = () => { if (ui.selected) placeAt(ui.selected); };
 
 function tapAt(x, y) {
+  if (isBuilding()) {
+    const r = bview && bview.roomAtScreen(state.plan, x, y);
+    ui.card = r ? BP.roomKey(r.id) : null;
+    render();
+    return;
+  }
   const m = ui.mode[ui.view];
   const cell = views.view.cellAt(x, y);
   if (!cell) return;
@@ -847,7 +891,7 @@ document.addEventListener('click', (e) => {
 }, true);
 let drag = null;
 let pinch = null;
-for (const canvas of [$('cAbove'), $('cBelow')]) {
+for (const canvas of [$('cAbove'), $('cBelow'), $('cBuilding')]) {
   canvas.addEventListener('contextmenu', (e) => e.preventDefault());
   canvas.addEventListener('pointerdown', (e) => {
     ui.touch = e.pointerType === 'touch';
@@ -885,7 +929,7 @@ for (const canvas of [$('cAbove'), $('cBelow')]) {
     if (!ui.touch) {
       const c = v.cellAt(e.clientX, e.clientY);
       const same = c && ui.hover && (ui.view === 'above' ? c.q === ui.hover.q && c.r === ui.hover.r : c.x === ui.hover.x && c.y === ui.hover.y);
-      if (!same) { ui.hover = c; refreshGhost(); }
+      if (!same && !isBuilding()) { ui.hover = c; refreshGhost(); }
     }
   });
   const end = (e) => {
@@ -921,20 +965,22 @@ window.addEventListener('keydown', (e) => {
   if (k === 'escape') { if (!$('modal').hidden) closeModal(); else if (ui.card) ui.card = null; else setMode(ui.view, { t: 'select' }); render(); return; }
   if (!$('modal').hidden) return;
   if (k === 'r') rotate(e.shiftKey ? -1 : 1);
-  else if (k === 'v') switchView(ui.view === 'above' ? 'below' : 'above');
-  else if (k === 'c') views.frame(state, ctx());
+  else if (k === 'v') switchView(isBuilding() ? (ui.view === 'plan' ? 'house' : 'plan') : ui.view === 'above' ? 'below' : 'above');
+  else if (isBuilding() && (e.ctrlKey || e.metaKey) && k === 'z') planUndo();
+  else if (k === 'c') frameView();
   else return;
   e.preventDefault();
 });
 
 const framed = { above: true, below: false };
 function switchView(which) {
+  if (isBuilding()) { showSite(which === 'house' || which === 'below' ? 'house' : 'plan'); return; }
   if (ui.view === which) return;
   ui.view = which;
   ui.hover = null;
   ui.selected = null;
   views.show(which);
-  if (!framed[which]) { framed[which] = true; views.frame(state, ctx()); }
+  if (!framed[which]) { framed[which] = true; frameView(); }
   refreshSpots();
   render();
 }
@@ -945,6 +991,7 @@ function switchView(which) {
 const labelPool = new Map();
 function updateLabels() {
   if (!state) return;
+  if (isBuilding()) { buildingLabels(); return; }
   const c = ctx();
   const seen = new Set();
   const facs = Object.values(state.facilities);
@@ -1020,6 +1067,10 @@ async function welcome() {
     <label>${esc(t('characters'))} <textarea id="wChars" rows="2" placeholder="Kara&#10;Odo"></textarea></label>
     <label>${L('Rules', 'Regole')} <select id="wRules"><option value="">${L('OpenBastion’s original rules', 'Le regole originali di OpenBastion')}</option>${lib.map((e) => `<option value="${esc(e.id)}">${esc(e.name)} ${L('(your own, private)', '(vostre, private)')}</option>`).join('')}</select></label>
     ${lib.length ? '' : `<p class="small">${L('Own the book? Type its bastion rules in for your group: menu › Rules › Your own rules.', 'Avete il manuale? Inserite le sue regole del bastione per il vostro gruppo: menu › Regole › Le vostre regole.')}</p>`}
+    <fieldset class="presets site" id="wSite"><legend>${L('Where it stands', 'Dove sorge')}</legend>
+      <label class="preset"><input type="radio" name="wSite" value="countryside" ${siteWanted() === 'building' ? '' : 'checked'}><span><b>${L('Countryside and cellars', 'Campagna e sotterranei')}</b><small>${L('Hex land round a keep above, rooms dug below.', 'Terre esagonali intorno a un mastio, stanze scavate sotto.')}</small></span></label>
+      <label class="preset"><input type="radio" name="wSite" value="building" ${siteWanted() === 'building' ? 'checked' : ''}><span><b>${L('One building', 'Un solo edificio')}</b><small>${L('Draw a keep room by room on a blueprint, storey by storey; it rises in 3D, furnished by use.', 'Disegna un mastio stanza per stanza su una pianta, piano per piano; sorge in 3D, arredato secondo l’uso.')}</small></span></label>
+    </fieldset>
     <fieldset class="presets" id="wPresets"><legend>${esc(t('preset'))}</legend>${presets.map((p, i) => `<label class="preset"><input type="radio" name="wPreset" value="${p.id}" ${p.id === 'keep' || (!i && !presets.some((x) => x.id === 'keep')) ? 'checked' : ''}><span><b>${esc(tr(p))}</b><small>${esc(tr(p, 'text'))}</small></span></label>`).join('')}</fieldset>
     <div class="row"><button class="primary big" id="wStart">${esc(t('start'))}</button><span class="lang">${LANGS.map((l) => `<button data-lang="${l}" class="${getLang() === l ? 'on' : ''}">${l.toUpperCase()}</button>`).join('')}</span></div>
   </div>`);
@@ -1037,12 +1088,13 @@ async function welcome() {
       rules = e.packages;
       try { makeSet(rules); } catch (err) { toast(err.errors ? err.errors[0] : err.message, 'bad', 7000); return; }
     }
+    const site = $('modalBody').querySelector('input[name=wSite]:checked')?.value || 'countryside';
     closeModal();
-    newBastion({ name, characters: chars, preset, rules });
+    newBastion({ name, characters: chars, preset, rules, site });
   };
 }
 
-function newBastion({ name, characters = [], preset = 'keep', seed = String(Math.floor(Math.random() * 1e9)), keep = true, rules = [] }) {
+function newBastion({ name, characters = [], preset = 'keep', seed = String(Math.floor(Math.random() * 1e9)), keep = true, rules = [], site = 'countryside', style = 'stone' }) {
   forget();
   // The rules the DM picked: OpenBastion's, or the group's own package.
   CUSTOM = rules.map((p) => ({ dir: p.dir, files: p.files }));
@@ -1051,15 +1103,16 @@ function newBastion({ name, characters = [], preset = 'keep', seed = String(Math
   if (CUSTOM.length && !compileRules(SET, {}).cat.presets.some((p) => p.id === preset)) preset = compileRules(SET, {}).cat.presets[0]?.id || preset;
   const toggles = characters.length ? { party: true } : {};
   const c = compileRules(SET, { preset, toggles });
-  state = createBastion(c, { seed, name, preset, toggles, characters });
+  state = createBastion(c, { seed, name, preset, toggles, characters, ...(site === 'building' ? { site, style } : {}) });
   ui.me = DM;
   lastTurns = 0;
   ui.card = null;
+  ui.site.undo = [];
   setMode('above', { t: 'select' });
   setMode('below', { t: 'select' });
-  switchView('above');
-  views.sync(state, ctx(), { animate: false });
-  views.frame(state, ctx());
+  enterSite();
+  syncViews({ animate: false });
+  frameView();
   if (keep) { save(); tally('found'); }
   render();
 }
@@ -1082,10 +1135,12 @@ async function useSaved({ state: s, packages }, extra = []) {
   state = s;
   lastTurns = state.log.length;
   ui.card = null;
+  ui.site.undo = [];
   setMode('above', { t: 'select' });
   setMode('below', { t: 'select' });
-  views.sync(state, ctx(), { animate: false });
-  views.frame(state, ctx());
+  enterSite();
+  syncViews({ animate: false });
+  frameView();
   save();
   render();
   return true;
@@ -1141,6 +1196,7 @@ function openMenu() {
     <button id="mSettings">${esc(t('settings'))}</button>
     <button id="mRules">${esc(t('rules'))}</button>
     <button id="mLocation">${esc(t('location'))}</button>
+    ${isBuilding() ? `<button id="mDwIn">${L('Import a Dwellings plan', 'Importa una pianta di Dwellings')}</button><button id="mDwOut">${L('Export the plan for Dwellings', 'Esporta la pianta per Dwellings')}</button>` : ''}
     <button id="mHelp">${esc(t('help'))}</button>
     <button id="mAch">${esc(t('achievements'))}</button>
     <button id="mAbout">${esc(t('about'))}</button>
@@ -1156,9 +1212,11 @@ function openMenu() {
     try { const s = fromSave(JSON.parse(await f.text())); closeModal(); if (await useSaved(s)) toast(t('done')); } catch (err) { toast(err.message, 'bad', 6000); }
   };
   $('mSettings').onclick = openSettings;
+  if ($('mDwIn')) $('mDwIn').onclick = openDwellings;
+  if ($('mDwOut')) $('mDwOut').onclick = () => { download(`${state.name.replace(/[^\w-]+/g, '_')}.dwellings.json`, JSON.stringify(exportDwellings(state.plan, (r) => roomName(r)), null, 1)); toast(L('Exported in the format of watabou’s Dwellings', 'Esportata nel formato di Dwellings di watabou')); };
   $('mRules').onclick = openRules;
   $('mLocation').onclick = openLocation;
-  $('mHelp').onclick = openHelp;
+  $('mHelp').onclick = () => openHelp(isBuilding() ? 'helpSite' : null);
   $('mAch').onclick = () => { closeModal(); window.openachievements?.toggleList(); };
   $('mAbout').onclick = openAbout;
   $('modalBody').querySelectorAll('[data-lang]').forEach((b) => { b.onclick = () => { setLang(b.dataset.lang); store.set('openbastion.lang', b.dataset.lang); thumbCache.clear(); openMenu(); render(); }; });
@@ -1180,6 +1238,7 @@ function openSettings() {
     ${dm ? '' : `<p class="warn">${esc(t('dmOnly'))}</p>`}
     <fieldset class="presets"><legend>${esc(t('preset'))}</legend>${c.cat.presets.map((p) => `<label class="preset"><input type="radio" name="sPreset" value="${p.id}" ${state.settings.preset === p.id ? 'checked' : ''} ${dm ? '' : 'disabled'}><span><b>${esc(tr(p))}</b><small>${esc(tr(p, 'text'))}</small></span></label>`).join('')}</fieldset>
     <fieldset class="toggles"><legend>${getLang() === 'it' ? 'Interruttori' : 'Switches'}</legend>${c.cat.toggles.map((x) => `<label class="toggle"><input type="checkbox" data-toggle="${x.id}" ${tog[x.id] ? 'checked' : ''} ${dm ? '' : 'disabled'}><span><b>${esc(tr(x))}</b><small>${esc(tr(x, 'text'))}</small></span></label>`).join('')}</fieldset>
+    ${isBuilding() ? `<label>${L('Rooms too small for their use', 'Stanze troppo piccole per il loro uso')} <select id="sFit" ${dm ? '' : 'disabled'}><option value="">${L(`As the rules say (${fitWord(c.sys ? c.sys.room_fit : c.engine.room_fit)})`, `Come dicono le regole (${fitWord(c.sys ? c.sys.room_fit : c.engine.room_fit)})`)}</option>${['refuse', 'warn', 'off'].map((x) => `<option value="${x}" ${state.settings.fit === x ? 'selected' : ''}>${esc(fitWord(x))}</option>`).join('')}</select></label>` : ''}
     <label>${getLang() === 'it' ? 'Giorni per turno' : 'Days in a turn'} <input type="number" id="sTurn" min="1" max="90" value="${turnDays(state, c)}" ${dm ? '' : 'disabled'}></label>
     <div class="advance"><button id="sTurn7" ${dm ? '' : 'disabled'}>${L('7 days', '7 giorni')}</button><button id="sTurnRules" ${dm ? '' : 'disabled'}>${L(`The rules’ own (${c.engine.turn_days || 10})`, `Quello delle regole (${c.engine.turn_days || 10})`)}</button></div>
     ${Object.keys(c.engine.surroundings || {}).length ? `<fieldset><legend>${getLang() === 'it' ? 'Dintorni (senza un mondo collegato)' : 'Surroundings (with no world attached)'}</legend>
@@ -1196,7 +1255,7 @@ function openSettings() {
     $('modalBody').querySelectorAll('[data-toggle]').forEach((x) => { toggles[x.dataset.toggle] = x.checked; });
     const params = {};
     $('modalBody').querySelectorAll('[data-param]').forEach((x) => { params[x.dataset.param] = Number(x.value); });
-    await act({ op: 'settings', toggles, params, turnDays: Number($('sTurn').value) });
+    await act({ op: 'settings', toggles, params, turnDays: Number($('sTurn').value), ...($('sFit') ? { fit: $('sFit').value || null } : {}) });
     if (toggles.party) ui.tab = 'party';
     closeModal();
     render();
@@ -1344,7 +1403,7 @@ function editRules(libId, model, { readOnly = false } = {}) {
     toast,
     download,
     onLang: (l) => { store.set('openbastion.lang', l); thumbCache.clear(); render(); },
-    afterTrial: () => { if (state) views.sync(state, ctx(), { animate: false }); },
+    afterTrial: () => { if (state) syncViews({ animate: false }); },
     useRules: (packages, { newBastion: fresh, name }) => {
       if (fresh) { welcomeWith(packages, name); return true; }
       return applyRules(packages);
@@ -1393,8 +1452,9 @@ function openLocation() {
   };
 }
 
-function openHelp() {
+function openHelp(anchor = null) {
   const it = getLang() === 'it';
+  if (anchor) setTimeout(() => document.getElementById(anchor)?.scrollIntoView({ block: 'start' }), 30);
   modal(`<h2>${esc(t('help'))}</h2><div class="help">
     <p class="lead">${esc(t('welcome1'))}</p>
     <h3>${it ? 'Il ciclo' : 'The loop'}</h3>
@@ -1403,6 +1463,7 @@ function openHelp() {
     <p>${it ? 'Ogni struttura è un’unità GlassBox: ogni giorno prende risorse e ne dà. Lavora solo se ha salariati e un ordine; alcune hanno bisogno della terra giusta intorno (campi per una fattoria, bosco per una segheria): la scheda della struttura dice se c’è. Per ampliarla costruisci di più: un’altra casella o stanza accanto.' : 'Each facility is a GlassBox unit: every day it takes resources in and gives some out. It works only with hirelings and an order; some need the right land round them (fields for a farm, woods for a lumber camp): its card says whether it is there. To enlarge it, build more: another tile or room next to it.'}</p>
     <h3>${it ? 'Tempo, eventi e attacchi' : 'Time, events and attacks'}</h3>
     <p>${it ? 'Il Master fa passare i giorni (scheda Tempo). Ogni turno (10 giorni, modificabile) arriva forse un evento: visitatori, occasioni, guai, incursioni, presagi. Un attacco è una somma trasparente: minaccia dei predoni contro la difesa, con un d6 di sorte; tutto finisce nel registro.' : 'The Dungeon Master lets days pass (Time tab). Every turn (10 days, or as set) an event may come: visitors, opportunities, trouble, raids, omens. An attack is a plain sum: the raiders\' threat against the defence, with a d6 of fortune; all of it goes in the log.'}</p>
+    ${helpBuilding()}
     <h3 id="helpBook">${it ? 'Porta il tuo manuale: le regole del vostro gruppo' : 'Bring your own book: your group’s own rules'}</h3>
     <p>${it ? 'Se il vostro gruppo possiede un manuale con regole per il bastione, potete giocare con quelle: menu › Regole › Le vostre regole › Crea nuove. L’editor ha un passo per ogni parte: manuale e impostazioni (anche la durata del turno: 7 giorni o i 10 di OpenBastion), categorie, dimensioni, la tabella dei livelli, i tipi di ordine, i beni, le strutture (una scheda ciascuna: categoria, livello, dimensione, salariati, ordini con i loro esiti, note e pagina), le tabelle degli eventi e la regola degli attacchi. Il “?” di ogni passo spiega i campi. I problemi compaiono mentre scrivete; “Prova” gioca qualche turno su un bastione di prova.' : 'If your group owns a book with bastion rules, you can play with those: menu › Rules › Your own rules › Create new. The editor has a step for each part: book and settings (the turn length too: 7 days, or OpenBastion’s 10), categories, sizes, the level table, order kinds, goods, facilities (one form each: category, level, size, hirelings, orders with their outcomes, notes and page), event tables and the attack rule. Each step’s “?” explains its fields. Problems show as you type; “Try it” plays a few turns on a test bastion.'}</p>
     <p>${it ? 'Privacy: ciò che inserite è del vostro gruppo, dal vostro manuale, per uso privato. Resta in questo browser (con copie di sicurezza automatiche); il file del pacchetto si condivide solo nel gruppo, e non va pubblicato. In una stanza online le regole del Master vanno ai giocatori di quella stanza, in sola lettura. Un salvataggio ricorda le sue regole: se mancano, il gioco le chiede invece di usarne altre.' : 'Privacy: what you type is your group’s own, from your own book, for private use. It stays in this browser (with automatic backups); the package file is shared only within the group, and must not be published. In an online room the DM’s rules go to that room’s players, read only. A save remembers its rules: if they are missing, the game asks for them instead of using others.'}</p>
@@ -1423,6 +1484,7 @@ function openAbout() {
     <ul>
       <li>${it ? 'Codice' : 'Code'}: GPL-3.0-or-later, Marco Montanari. ${it ? 'Parti copiate da' : 'Parts copied from'} OpenDorf, OpenDelve, OpenStrata (GlassBox), Lilienstern (${it ? 'stanze in tempo reale' : 'realtime rooms'}).</li>
       <li>${it ? 'Modelli 3D' : '3D models'}: KayKit Medieval Hexagon Pack, KayKit Dungeon Pack, KayKit Resource Bits (Kay Lousberg, CC0); Kenney Modular Dungeon, Modular Cave, Mini Dungeon, Graveyard, Nature, Hexagon, Pirate, Survival, Train and Tower Defense kits (CC0); Quaternius Ultimate Modular Ruins (CC0).</li>
+      <li>${it ? 'Un solo edificio: la lettura e scrittura delle piante di <a href="https://watabou.itch.io/dwellings" target="_blank" rel="noopener">Dwellings</a> di watabou (Procgen Arcana) e gli arredi per uso vengono da OpenInn; arredi KayKit Dungeon Pack (anche EXTRA) e RPG Tools Bits (Kay Lousberg, CC0).' : 'One building: reading and writing the plans of watabou’s <a href="https://watabou.itch.io/dwellings" target="_blank" rel="noopener">Dwellings</a> (Procgen Arcana), and furnishing by use, come from OpenInn; furniture from the KayKit Dungeon Pack (EXTRA too) and RPG Tools Bits (Kay Lousberg, CC0).'}</li>
       <li>three.js (MIT), openachievements (MIT/Apache-2.0), Cinzel and Fredoka (OFL).</li>
     </ul></div>`, { wide: true });
 }
@@ -1431,7 +1493,9 @@ function openAbout() {
 // Printing
 
 function printSheet() {
-  $('print').innerHTML = sheetHTML(state, ctx());
+  const images = {};
+  if (isBuilding() && bview) { bview.sync(state, ctx()); images.building = bview.snapshot(); }
+  $('print').innerHTML = sheetHTML(state, ctx(), { images });
   $('print').setAttribute('aria-hidden', 'false');
   tally('print');
   setTimeout(() => { window.print(); }, 150);
@@ -1466,12 +1530,12 @@ async function startParty(role, code, character) {
         SET = set;
         ctxCache.clear();
       } catch (e) { toast(e.errors ? e.errors[0] : e.message, 'bad', 8000); return; }
-      forget(); state = s; lastTurns = state.log.length; views.sync(state, ctx(), { animate: false }); views.frame(state, ctx());
+      forget(); state = s; lastTurns = state.log.length; enterSite(); syncViews({ animate: false }); frameView();
     },
     ctxFor,
     extra: role === 'dm' ? rulesExtra() : null,
     approve: () => !!ctx().toggles.approve,
-    onChange: (x) => { save(); views.sync(state, ctx()); if (x.snap) { lastTurns = state.log.length; } refreshSpots(); render(); },
+    onChange: (x) => { save(); syncViews(); if (x.snap) { lastTurns = state.log.length; } refreshSpots(); render(); },
     onNotice: (n) => {
       if (n.t === 'resync') toast(getLang() === 'it' ? 'Risincronizzazione col Master…' : 'Catching up with the DM…');
       if (n.t === 'waiting') toast(t('held'));
@@ -1538,13 +1602,475 @@ function tally(what) {
   } catch { /* achievements are a nicety */ }
 }
 
+
+// ---------------------------------------------------------------------------------------------
+// One building: the blueprint editor (a 2D canvas), the 3D building, the room card
+
+let editor = null;
+let bview = null;
+const isBuilding = () => state?.site === 'building';
+const siteWanted = () => (params.get('site') === 'building' ? 'building' : 'countryside');
+const fitWord = (x) => ({ refuse: L('refuse', 'rifiuta'), warn: L('warn only', 'solo avviso'), off: L('do not check', 'non controllare') }[x || 'refuse'] || x);
+const KIND_WORDS = () => ({ room: L('Room', 'Stanza'), tower: L('Tower', 'Torre'), yard: L('Yard', 'Cortile') });
+const STYLE_NAMES = () => ({ stone: L('Stone keep', 'Mastio di pietra'), timber: L('Timber hall', 'Sala di legno'), dwarven: L('Dwarven hold', 'Rocca nanica'), elven: L('Elven spire', 'Guglia elfica'), desert: L('Desert fort', 'Forte del deserto') });
+
+/** A room's name: its own, else its facility's, else "Room 3". */
+function roomName(r) {
+  if (r.name) return r.name;
+  const f = facilityAt(state, BP.roomKey(r.id));
+  return f ? facName(ctx(), f.type) : BP.roomLabel(r, KIND_WORDS());
+}
+function roomWhereText(f) {
+  const r = roomOf(state, f.at[0]);
+  return r ? `${r.name ? `${r.name}, ` : ''}${storeyName(r.s, getLang()).toLowerCase()} · ${BP.areaOfRoom(r)} ${L('sq', 'q.')}` : '';
+}
+
+function editorWords() {
+  return {
+    sq: L('squares', 'quadretti'), total: L('in all', 'in tutto'), scale: L('20 ft (4 squares)', '20 piedi (4 quadretti)'),
+    dragToDraw: L('Drag across the grid to draw it (one square is 5 feet).', 'Trascina sulla griglia per disegnarla (un quadretto è 5 piedi).'),
+    problems: {
+      overlap: L('It overlaps {room}.', 'Si sovrappone a {room}.'), float: L('Nothing below to stand on: draw upper rooms over walled rooms of the storey below.', 'Niente sotto su cui poggiare: disegna le stanze di sopra su stanze murate del piano sotto.'),
+      small: L('Too small: at least {n} squares.', 'Troppo piccola: almeno {n} quadretti.'), apart: L('Its parts must touch.', 'Le sue parti devono toccarsi.'), grid: L('It goes off the plan.', 'Esce dalla pianta.'),
+      yardUp: L('A yard is open ground: draw it on the ground floor.', 'Un cortile è all’aperto: disegnalo al pianterreno.'), carries: L('A room above rests on it.', 'Una stanza sopra poggia su questa.'),
+      noSel: L('Select a room first, then draw the part to add.', 'Seleziona prima una stanza, poi disegna la parte da aggiungere.'), other: L('Not there.', 'Non lì.'),
+    },
+    openings: {
+      inside: L('That is inside a room: tap on a wall.', 'Quello è dentro una stanza: tocca un muro.'), nowall: L('There is no wall there.', 'Lì non c’è un muro.'),
+      outdoorUp: L('A door out is on the ground floor; up here, a window.', 'Una porta verso fuori va al pianterreno; quassù, una finestra.'), outside: L('An arch joins two rooms.', 'Un arco unisce due stanze.'),
+      cellarWindow: L('No windows below ground.', 'Niente finestre sottoterra.'), yardWindow: L('A window goes in a room’s wall.', 'Una finestra va nel muro di una stanza.'),
+      innerWindow: L('A window looks outside or onto a yard.', 'Una finestra guarda fuori o su un cortile.'), gateUp: L('A gate is on the ground floor.', 'Un portone va al pianterreno.'), gateInside: L('A gate leads outside: tap an outer wall.', 'Un portone porta fuori: tocca un muro esterno.'),
+    },
+    stairs: { noRoomAbove: L('Stairs lead up into a room: draw one on the storey above first.', 'Le scale salgono in una stanza: disegnane prima una al piano di sopra.'), noRoomBelow: L('Stairs start in a walled room.', 'Le scale partono da una stanza murata.'), storey: L('No storey above.', 'Nessun piano sopra.') },
+  };
+}
+
+/** Creates the editor and the 3D view the first time a one-building bastion is shown. */
+function ensureSite() {
+  if (!editor) {
+    editor = new PlanEditor($('cPlan'), {
+      getState: () => state,
+      onCommand: (cmd) => planAct(cmd),
+      onSelect: (id) => { ui.card = id ? BP.roomKey(id) : null; renderCard(); renderPanel(); },
+      onHint: (text, bad) => { ui.site.hint = text; ui.site.bad = !!bad; const h = $('planHint'); if (h) { h.textContent = text; h.classList.toggle('bad', !!bad); } },
+      words: editorWords(),
+      label: (r, f) => [roomName(r), f ? `${BP.areaOfRoom(r)} ${L('sq', 'q.')} · ${t(`status_${f.status}`, { n: f.left })}`.replace(/ · $/, '') : `${BP.areaOfRoom(r)} ${L('sq', 'q.')}${!r.built ? ` · ${L('plan', 'pianta')}` : ''}`],
+      insets: () => ({ top: $('stores').getBoundingClientRect().bottom, bottom: $('dock').getBoundingClientRect().height }),
+    });
+  }
+  if (!bview) {
+    bview = new BuildingView($('cBuilding'));
+    bview.onFrame = () => updateLabels();
+    const ready = bview.load();
+    bview.start();
+    ready.then(() => { if (isBuilding()) { syncViews(); if (ui.view === 'house') bview.frame(state.plan); } });
+    bview.setInsets = (top, bottom) => { bview.shiftGoal = (top - bottom) / 2; };
+    views.building = bview;
+    if (views.insets) { bview.setInsets(views.insets.top, views.insets.bottom); bview.shift = bview.shiftGoal; bview.applyShift(); }
+  }
+}
+
+/** Shows a one-building bastion (or the two countryside views) after a bastion is opened. */
+function enterSite() {
+  if (isBuilding()) {
+    ensureSite();
+    editor.words = editorWords();
+    editor.sel = null;
+    editor.storey = 0;
+    ui.site.storey = 0;
+    ui.view = '';
+    showSite('plan');
+    setTimeout(() => editor.fit(), 0);
+    return;
+  }
+  for (const id of ['cPlan', 'cBuilding']) $(id).hidden = true;
+  $('siteBar').hidden = true;
+  ui.view = 'above';
+  views.active = 'above';
+  views.show('above');
+  framed.above = true; framed.below = false;
+}
+
+function showSite(which) {
+  ensureSite();
+  const was = ui.view;
+  ui.view = which;
+  $('cAbove').hidden = true; $('cBelow').hidden = true;
+  $('cPlan').hidden = which !== 'plan';
+  $('cBuilding').hidden = which !== 'house';
+  views.active = which === 'house' ? 'building' : 'plan';
+  if (which === 'house') {
+    bview.resize();
+    bview.setOptions({ storey: ui.site.cut, night: ui.site.night, furniture: ui.site.furniture });
+    bview.sync(state, ctx());
+    if (was !== 'house') bview.frame(state.plan);
+  } else { editor.resize(); editor.redraw(); }
+  render();
+}
+
+function syncViews(opts = {}) {
+  if (isBuilding()) {
+    if (bview) bview.sync(state, ctx());
+    if (editor) editor.redraw();
+    return;
+  }
+  views.sync(state, ctx(), opts);
+}
+function frameView() {
+  if (isBuilding()) { if (ui.view === 'plan') editor?.fit(); else bview?.frame(state.plan); return; }
+  views.frame(state, ctx());
+}
+
+function setSiteOpt(o) {
+  Object.assign(ui.site, o);
+  if (bview) { bview.setOptions({ storey: ui.site.cut, night: ui.site.night, furniture: ui.site.furniture }); bview.sync(state, ctx()); }
+  if (o.cut !== undefined && bview) bview.frame(state.plan);
+  render();
+}
+
+/** The storeys to choose from: the cellar, the ground and every floor drawn, and one more up. */
+function storeyChoices() {
+  const have = [...new Set(Object.values(state.plan.rooms).map((r) => r.s))];
+  const top = Math.min(3, Math.max(0, ...have) + 1);
+  return BP.STOREYS.filter((s) => s >= -1 && s <= top);
+}
+
+function renderSiteBar() {
+  const bar = $('siteBar');
+  bar.hidden = false;
+  const cur = ui.view === 'plan' ? String(ui.site.storey) : String(ui.site.cut);
+  const short = (s) => ({ '-1': L('Cellar', 'Cantina'), 0: L('Ground', 'Terra'), 1: L('1st', '1°'), 2: L('2nd', '2°'), 3: L('3rd', '3°') }[s]);
+  const opts = ui.view === 'plan' ? storeyChoices().map((s) => [String(s), short(s)]) : [['all', L('Whole', 'Intero')], ...storeyChoices().filter((s) => Object.values(state.plan.rooms).some((r) => r.s === s)).map((s) => [String(s), short(s)])];
+  bar.innerHTML = `<span class="sb-lbl">${ui.view === 'plan' ? L('Storey', 'Piano') : L('Look inside', 'Guarda dentro')}</span>${opts.map(([v, l]) => `<button data-sbar="${v}" class="${cur === v ? 'on' : ''}" aria-pressed="${cur === v}">${esc(l)}</button>`).join('')}`;
+  bar.querySelectorAll('[data-sbar]').forEach((b) => {
+    b.onclick = () => {
+      if (ui.view === 'plan') { ui.site.storey = Number(b.dataset.sbar); editor.setStorey(ui.site.storey); ui.card = null; render(); } else setSiteOpt({ cut: b.dataset.sbar === 'all' ? 'all' : Number(b.dataset.sbar) });
+    };
+  });
+}
+
+const TOOLS = () => [
+  ['select', '☝', L('Select', 'Seleziona'), L('Tap a room to open it; drag it to move it; drag its handles to resize it.', 'Tocca una stanza per aprirla; trascinala per spostarla; trascina le maniglie per ridimensionarla.')],
+  ['room', '▭', L('Room', 'Stanza'), L('Drag across the grid to draw a room.', 'Trascina sulla griglia per disegnare una stanza.')],
+  ['add', '⊞', L('Add a part', 'Aggiungi parte'), L('Select a room, then drag a rectangle touching it: an L-shape.', 'Seleziona una stanza, poi trascina un rettangolo che la tocca: una L.')],
+  ['tower', '♜', L('Tower', 'Torre'), L('Drag to draw a tower (2×2 or more); stack towers storey on storey.', 'Trascina per disegnare una torre (almeno 2×2); impila torri piano su piano.')],
+  ['yard', '▒', L('Yard', 'Cortile'), L('Drag to draw an open yard on the ground: walls rise where it meets the outside.', 'Trascina per disegnare un cortile al pianterreno: le mura sorgono dove dà sull’esterno.')],
+  ['door', '🚪', L('Door', 'Porta'), L('Tap a wall between two rooms, or an outer wall on the ground floor.', 'Tocca un muro tra due stanze, o un muro esterno al pianterreno.')],
+  ['window', '⊟', L('Window', 'Finestra'), L('Tap an outer wall.', 'Tocca un muro esterno.')],
+  ['arch', '⌒', L('Arch', 'Arco'), L('Tap a wall between two rooms: an opening with no door.', 'Tocca un muro tra due stanze: un’apertura senza porta.')],
+  ['gate', '⛩', L('Gate', 'Portone'), L('Tap a yard’s outer wall: the way in.', 'Tocca il muro esterno di un cortile: l’ingresso.')],
+  ['stairs', '⇅', L('Stairs', 'Scale'), L('Tap a square of a room with a room drawn above it: stairs up.', 'Tocca un quadretto di una stanza con una stanza disegnata sopra: scale in su.')],
+  ['erase', '⌫', L('Erase', 'Cancella'), L('Tap a door, window, stairs or a room to take it away.', 'Tocca una porta, finestra, scale o una stanza per toglierla.')],
+];
+
+function panelPlan() {
+  const tools = TOOLS();
+  const cur = tools.find((x) => x[0] === ui.site.tool) || tools[0];
+  const hint = ui.site.hint || cur[3];
+  return `<div class="plan-head"><span class="small">${esc(L(`Blueprint · ${storeyName(ui.site.storey, 'en')} · 1 square = 5 ft`, `Pianta · ${storeyName(ui.site.storey, 'it')} · 1 quadretto = 5 piedi`))}</span>
+      <span><button class="mini" id="bPlanUndo" ${ui.site.undo.length ? '' : 'disabled'} title="${esc(L('Undo (Ctrl+Z)', 'Annulla (Ctrl+Z)'))}">↶ ${esc(L('Undo', 'Annulla'))}</button>
+      <button class="mini" id="bPlanHelp" aria-label="${esc(L('How the plan works', 'Come funziona la pianta'))}">?</button></span></div>
+    <div class="tools" role="toolbar">${tools.map(([id, ic, name]) => `<button class="tool ${ui.site.tool === id ? 'on' : ''}" data-tool="${id}" aria-pressed="${ui.site.tool === id}" title="${esc(name)}"><span class="ti">${ic}</span><span>${esc(name)}</span></button>`).join('')}</div>
+    <p class="hint plan-hint ${ui.site.bad ? 'bad' : ''}" id="planHint">${esc(hint)}</p>
+    <p class="small">${esc(L('Drawing is planning: it is free. A room is built when you give it a use (tap it), or as a plain room.', 'Disegnare è progettare: è gratis. Una stanza si costruisce quando le dai un uso (toccala), o come stanza semplice.'))}</p>`;
+}
+
+function panelHouse() {
+  const names = STYLE_NAMES();
+  const dm = isDM();
+  return `<div class="plan-head"><span class="small">${esc(L('The building, as the plan and the bastion’s state make it', 'L’edificio, come lo fanno la pianta e lo stato del bastione'))}</span><button class="mini" id="bPlanHelp">?</button></div>
+    <h4>${esc(L('Style', 'Stile'))}</h4>
+    <div class="seg styles">${Object.entries(names).map(([id, n]) => `<button data-style3d="${id}" class="${state.plan.style === id ? 'on' : ''}" ${dm ? '' : 'disabled'}>${esc(n)}</button>`).join('')}</div>
+    ${dm ? '' : `<p class="small">${esc(L('The DM chooses the building’s style; a room’s card can give its wing another.', 'Il Master sceglie lo stile dell’edificio; la scheda di una stanza può darne un altro alla sua ala.'))}</p>`}
+    <div class="seg"><button id="bNight" class="${ui.site.night ? 'on' : ''}" aria-pressed="${ui.site.night}">☾ ${esc(L('Night', 'Notte'))}</button><button id="bFurn" class="${ui.site.furniture ? 'on' : ''}" aria-pressed="${ui.site.furniture}">🪑 ${esc(L('Furniture', 'Arredi'))}</button></div>
+    <p class="small">${esc(L('“Look inside” (top right) cuts the building open at a storey. Drag to move, right drag or two fingers to turn, wheel or pinch to zoom; tap a room to open it.', '“Guarda dentro” (in alto a destra) apre l’edificio a un piano. Trascina per spostare, tasto destro o due dita per ruotare, rotella o pizzico per lo zoom; tocca una stanza per aprirla.'))}</p>`;
+}
+
+function wireSitePanel(p) {
+  p.querySelectorAll('[data-tool]').forEach((b) => { b.onclick = () => { ui.site.tool = b.dataset.tool; ui.site.hint = ''; ui.site.bad = false; editor.setTool(ui.site.tool); renderPanel(); }; });
+  if ($('bPlanUndo')) $('bPlanUndo').onclick = () => planUndo();
+  if ($('bPlanHelp')) $('bPlanHelp').onclick = () => openHelp('helpSite');
+  p.querySelectorAll('[data-style3d]').forEach((b) => { b.onclick = () => planAct({ op: 'plan', do: 'style', style: b.dataset.style3d }); });
+  if ($('bNight')) $('bNight').onclick = () => setSiteOpt({ night: !ui.site.night });
+  if ($('bFurn')) $('bFurn').onclick = () => setSiteOpt({ furniture: !ui.site.furniture });
+}
+
+/**
+ * A change to the plan: applied (or sent to the room), with what undoes it remembered. A room
+ * with a facility grows by enlarging it, with its cost shown first.
+ */
+async function planAct(cmd) {
+  if (!state.plan) return false;
+  const plan = state.plan;
+  let undo = null;
+  if (cmd.do === 'room') undo = { find: { s: cmd.s, rects: JSON.stringify(cmd.rects) } };
+  else if (cmd.do === 'shape') {
+    const r = plan.rooms[cmd.id];
+    const f = r && facilityAt(state, BP.roomKey(r.id));
+    if (f) { confirmEnlarge(f, cmd.rects); return false; }
+    if (r?.built) {
+      const n = BP.rectCells(cmd.rects).filter(([x, y]) => !BP.cellsOf(r).some(([a, b]) => a === x && b === y)).length;
+      const cost = roomCost(ctx(), r.kind, n);
+      if (n && cost && !confirm(L(`This room is built: its ${n} new squares cost ${num(cost)} gp. Go on?`, `Questa stanza è costruita: i suoi ${n} quadretti nuovi costano ${num(cost)} mo. Procedere?`))) return false;
+    }
+    undo = r ? { op: 'plan', do: 'shape', id: r.id, rects: r.rects } : null;
+  } else if (cmd.do === 'remove') {
+    const r = plan.rooms[cmd.id];
+    if (!r) return false;
+    if (facilityAt(state, BP.roomKey(r.id))) { toast(L('A facility stands in it: demolish it first (open it).', 'Vi sorge una struttura: demoliscila prima (aprila).'), 'bad'); return false; }
+    if (r.built && !confirm(L(`Take “${roomName(r)}” off the plan? It is built; nothing is paid back.`, `Togliere “${roomName(r)}” dalla pianta? È costruita; non si rimborsa nulla.`))) return false;
+    undo = { op: 'plan', do: 'room', s: r.s, kind: r.kind, rects: r.rects, name: r.name };
+  } else if (cmd.do === 'open') {
+    const e = BP.edgeOf(cmd.x, cmd.y, cmd.d);
+    const cur = plan.open.find((o) => o.s === cmd.s && o.x === e.x && o.y === e.y && o.d === e.d);
+    undo = { op: 'plan', do: 'open', s: cmd.s, x: e.x, y: e.y, d: e.d, t: cur ? cur.t : null };
+  } else if (cmd.do === 'stairs') undo = { op: 'plan', do: 'stairs', s: cmd.s, x: cmd.x, y: cmd.y, on: !cmd.on };
+  else if (cmd.do === 'style' && !cmd.id) undo = { op: 'plan', do: 'style', style: plan.style };
+  else if (cmd.do === 'style') undo = { op: 'plan', do: 'style', id: cmd.id, style: plan.rooms[cmd.id]?.style || null };
+  else if (cmd.do === 'name') undo = { op: 'plan', do: 'name', id: cmd.id, name: plan.rooms[cmd.id]?.name || '' };
+  const ok = await act(cmd);
+  if (ok && undo) { ui.site.undo.push(undo); if (ui.site.undo.length > 60) ui.site.undo.shift(); }
+  if (ok && cmd.do === 'room' && !party) {
+    const id = state.plan.next - 1;
+    editor.sel = id;
+    ui.card = BP.roomKey(id);
+    ui.site.hint = L('Drawn. Tap “Give it a use” on its card, or draw the next one.', 'Disegnata. Tocca “Dalle un uso” sulla sua scheda, o disegna la prossima.');
+    ui.site.bad = false;
+    render();
+  }
+  if (ok && cmd.do === 'remove') { ui.card = null; editor.sel = null; render(); }
+  return ok;
+}
+
+async function planUndo() {
+  const u = ui.site.undo.pop();
+  if (!u) return;
+  let cmd = u;
+  if (u.find) {
+    const r = BP.roomList(state.plan).filter((q) => q.s === u.find.s && JSON.stringify(q.rects) === u.find.rects).pop();
+    if (!r) { render(); return; }
+    cmd = { op: 'plan', do: 'remove', id: r.id };
+    if (facilityAt(state, BP.roomKey(r.id))) { toast(L('A facility stands in it now: that cannot be undone here.', 'Ora vi sorge una struttura: non si può annullare qui.'), 'bad'); render(); return; }
+  }
+  const ok = await act(cmd);
+  if (ok) { if (ui.card && !roomOf(state, ui.card)) ui.card = null; render(); }
+}
+
+/** Shows the cost of enlarging a facility's room to a new shape, and does it if asked. */
+function confirmEnlarge(f, rects) {
+  const trial = structuredClone(state);
+  let lines;
+  try { lines = apply(trial, ctx(), { op: 'enlarge', fid: f.id, rects, by: me() }).lines; } catch (e) { toast(e instanceof CommandError ? explain(e) : String(e.message || e), 'bad', 5000); return; }
+  const spent = Object.entries(state.stores).map(([k, v]) => [k, v - (trial.stores[k] || 0)]).filter(([, v]) => v > 1e-9);
+  const l = lines.find((x) => x.t === 'enlarge') || {};
+  const n = BP.rectCells(rects).length;
+  modal(`<h2>${esc(L('Enlarge', 'Amplia'))}: ${esc(facName(ctx(), f.type))}</h2>
+    <p>${esc(L(`Its room grows to ${n} squares.`, `La sua stanza cresce a ${n} quadretti.`))}${l.size ? ` ${esc(L(`It becomes ${sizeName(ctx(), l.size)}.`, `Diventa ${sizeName(ctx(), l.size)}.`))}` : ''}</p>
+    <p><b>${esc(L('Cost', 'Costo'))}:</b> ${esc(spent.map(([k, v]) => `${num(v)} ${k === 'Coin' ? t('gp') : resName(ctx(), k).toLowerCase()}`).join(', ') || L('nothing', 'nulla'))} · ${esc(t('days', { n: l.days || 0 }))}</p>
+    <div class="row"><button class="primary" id="eGo">${esc(L('Enlarge it', 'Amplia'))}</button><button id="eNo">${esc(t('cancel'))}</button></div>`);
+  $('eNo').onclick = closeModal;
+  $('eGo').onclick = async () => { closeModal(); if (await act({ op: 'enlarge', fid: f.id, rects })) toast(L('Enlarging: scaffolding goes up.', 'Si amplia: sale l’impalcatura.')); };
+}
+
+/** Enlarging from a facility's card: to the plan, the room selected, the way to grow it said. */
+function enlargeOnPlan(f) {
+  const r = roomOf(state, f.at[0]);
+  if (!r) return;
+  showSite('plan');
+  ui.site.storey = r.s;
+  editor.setStorey(r.s);
+  editor.select(r.id);
+  ui.site.tool = 'select';
+  editor.setTool('select');
+  ui.card = null;
+  ui.site.hint = L('Drag an edge of the room outward, or “Add a part”: the cost shows before anything is built.', 'Trascina un lato della stanza verso l’esterno, o “Aggiungi parte”: il costo appare prima di costruire.');
+  ui.site.bad = false;
+  ui.tab = 'build';
+  render();
+  toast(ui.site.hint, '', 5000);
+}
+
+function openRoomCard(key) {
+  const r = roomOf(state, key);
+  if (!r) return;
+  ui.card = key;
+  if (ui.view === 'plan') { ui.site.storey = r.s; editor.setStorey(r.s); editor.select(r.id); } else if (bview) {
+    const p = bview.roomPoint(r);
+    bview.camGoal = { target: p.clone().setY(r.s * 2.4), dist: Math.min(bview.cam.dist, 18) };
+  }
+  render();
+}
+
+/** A room's card: what it is, its size, a use for it (with the size check), or its facility. */
+function roomCard(room, f) {
+  const c = ctx();
+  const n = BP.areaOfRoom(room);
+  const b = BP.boundsOf(BP.cellsOf(room));
+  const kinds = KIND_WORDS();
+  const status = room.grow ? L('growing', 'in ampliamento') : room.left ? L(`being built: ${room.left} days`, `in costruzione: ${room.left} giorni`) : room.built || f ? L('built', 'costruita') : L('on the plan only', 'solo sulla pianta');
+  const facts = `<p class="fac-sub"><b>${esc(kinds[room.kind])}</b> · ${b.x1 - b.x0}×${b.y1 - b.y0}${room.rects.length > 1 ? ` (${room.rects.length} ${L('parts', 'parti')})` : ''} · <b>${n} ${esc(L('squares', 'quadretti'))}</b> (${n * 25} ${esc(L('sq ft', 'piedi²'))}) · ${esc(status)}</p>`;
+  const mine = isDM() || !f || !f.owner || f.owner === ui.me;
+  const styleSel = `<label class="owner">${esc(L('Style of this wing', 'Stile di quest’ala'))} <select data-roomstyle="${room.id}" ${mine ? '' : 'disabled'}><option value="">${esc(L('As the building', 'Come l’edificio'))} (${esc(STYLE_NAMES()[state.plan.style])})</option>${Object.entries(STYLE_NAMES()).map(([id, nm]) => `<option value="${id}" ${room.style === id ? 'selected' : ''}>${esc(nm)}</option>`).join('')}</select></label>`;
+  const nameRow = `<div class="advance"><input id="iRoomName" maxlength="40" value="${esc(room.name || '')}" placeholder="${esc(L('Name this room', 'Dai un nome alla stanza'))}"><button data-roomname="${room.id}">${esc(L('Rename', 'Rinomina'))}</button></div>`;
+  if (f) {
+    const d = facDef(c, f);
+    const z = c.sys ? sizeOf(c, f) : null;
+    const fit = roomFit(state, c, d, room, z?.id || null);
+    const fitLine = fitMode(state, c) === 'off' ? '' : `<p class="need ${fit.short ? 'low' : 'ok'}">${esc(fit.short ? L(`Too small: the ${tr(d)} needs ${fit.need} squares, this room has ${fit.have}.`, `Troppo piccola: ${tr(d)} richiede ${fit.need} quadretti, questa stanza ne ha ${fit.have}.`) : L(`Fits: needs ${fit.need} squares, has ${fit.have}.`, `Ci sta: richiede ${fit.need} quadretti, ne ha ${fit.have}.`))}</p>`;
+    return `${facts}${fitLine}${c.sys ? bookFacilityCard(f) : facilityCard(f)}<details class="room-more"><summary>${esc(L('The room', 'La stanza'))}</summary>${nameRow}${styleSel}</details>`;
+  }
+  // No facility yet: what it could be.
+  const dm = isDM();
+  const owner = c.sys ? (dm ? ui.buildFor || null : ui.me) : (dm ? null : ui.me);
+  const opts = Object.values(c.cat.facilities).filter((d) => !d.start);
+  const rows = opts.map((d) => {
+    const rooms = BP.roomsFor(d, c.sys);
+    if (!BP.roomTakes(rooms, room)) return null;
+    const ok = canBuild(state, c, d.id, BP.roomKey(room.id), owner);
+    const fit = roomFit(state, c, d, room);
+    return { d, ok, fit };
+  }).filter(Boolean).filter((x) => x.ok.ok || ['fit', 'requires', 'unique', 'level', 'count'].includes(x.ok.why));
+  rows.sort((a, b) => (a.ok.ok ? 0 : 1) - (b.ok.ok ? 0 : 1) || (a.fit.short ? 1 : 0) - (b.fit.short ? 1 : 0));
+  const shell = room.built ? 0 : n;
+  const list = rows.map(({ d, ok, fit }) => {
+    const cost = { ...d.build };
+    if (shell) cost.Coin = (cost.Coin || 0) + roomCost(c, room.kind, shell);
+    const costText = Object.entries(cost).filter(([k, v]) => k !== 'days' && v).map(([k, v]) => `${num(v)} ${k === 'Coin' ? t('gp') : resName(c, k).toLowerCase()}`).join(', ') || L('free', 'gratis');
+    const days = Math.max(c.toggles.buildtime ? d.build.days || 0 : 0, shell ? roomDays(c, room.kind, shell) : 0);
+    const short = c.toggles.costs ? Object.entries(cost).filter(([k, v]) => k !== 'days' && (state.stores[k] || 0) + 1e-9 < v).map(([k]) => resName(c, k)) : [];
+    const fitText = fitMode(state, c) === 'off' ? '' : fit.short ? L(`needs ${fit.need} squares, this room has ${fit.have}`, `richiede ${fit.need} quadretti, questa stanza ne ha ${fit.have}`) : L(`needs ${fit.need} squares ✓`, `richiede ${fit.need} quadretti ✓`);
+    const why = ok.ok ? (fit.short ? L('Allowed with a warning: the DM lets small rooms pass.', 'Permesso con un avviso: il Master lascia passare le stanze piccole.') : '') : ok.why === 'fit' ? L(`Too small: ${fitText}. Make the room bigger (Select, then drag its edges).`, `Troppo piccola: ${fitText}. Ingrandisci la stanza (Seleziona, poi trascina i lati).`) : ok.why === 'level' ? L(`Needs level ${ok.need}.`, `Richiede il livello ${ok.need}.`) : ok.why === 'count' ? L(`At level ${ok.level} a character may have ${ok.may} of these.`, `Al livello ${ok.level} un personaggio può averne ${ok.may}.`) : t(`why_${ok.why}`, { what: ok.requires ? facName(c, ok.requires) : '' });
+    return `<div class="build-opt ${ok.ok ? '' : 'no'}"><div><b>${esc(tr(d))}</b> <small>${esc(costText)} · ${esc(t('days', { n: days }))}</small>
+      ${fitText ? `<p class="fitline ${fit.short ? 'low' : 'ok'}">${esc(fitText)}</p>` : ''}${tr(d, 'text') ? `<p>${esc(tr(d, 'text'))}</p>` : ''}${why ? `<p class="why">${esc(why)}</p>` : ''}${ok.ok && short.length ? `<p class="why">${esc(t('notEnough', { what: short.join(', ') }))}</p>` : ''}</div>
+      ${ok.ok ? `<button class="primary" data-build="${d.id}" ${short.length ? 'disabled' : ''}>${esc(L('Use it as this', 'Usala così'))}</button>` : ''}</div>`;
+  }).join('');
+  const forWho = c.sys && dm && state.characters.length ? `<label class="owner">${L('Build for', 'Costruisci per')} <select id="sBuildFor"><option value="">${esc(t('nobody'))}</option>${state.characters.map((x) => `<option value="${x.id}" ${ui.buildFor === x.id ? 'selected' : ''}>${esc(x.name)} (${L('level', 'livello')} ${levelOf(state, c, x.id)})</option>`).join('')}</select></label>` : '';
+  const others = opts.filter((d) => !BP.roomTakes(BP.roomsFor(d, c.sys), room) && BP.roomsFor(d, c.sys).length).length;
+  const raise = !room.built ? `<button data-raise="${room.id}">${esc(L('Build as a plain room', 'Costruisci come stanza semplice'))} <small>${esc(`${num(roomCost(c, room.kind, n))} ${t('gp')} · ${t('days', { n: roomDays(c, room.kind, n) })}`)}</small></button>` : '';
+  return `${facts}<h4>${esc(L('Give it a use', 'Dalle un uso'))}</h4>${forWho}
+    ${list ? `<div class="build-list">${list}</div>` : `<p>${esc(L('Nothing your rules have fits this room.', 'Nulla delle vostre regole va in questa stanza.'))}</p>`}
+    ${others ? `<p class="small">${esc(L(`${others} more need another kind of room: a tower, a yard or a cellar.`, `Altre ${others} richiedono un altro tipo di stanza: una torre, un cortile o una cantina.`))}</p>` : ''}
+    <div class="card-actions">${raise}<button class="danger" data-unplan="${room.id}">${esc(L('Take it off the plan', 'Togli dalla pianta'))}</button></div>
+    <details class="room-more"><summary>${esc(L('The room', 'La stanza'))}</summary>${nameRow}${styleSel}</details>`;
+}
+
+function wireRoomCard(el) {
+  el.querySelectorAll('[data-raise]').forEach((b) => { b.onclick = () => act({ op: 'raise', rid: Number(b.dataset.raise) }); });
+  el.querySelectorAll('[data-unplan]').forEach((b) => { b.onclick = () => planAct({ op: 'plan', do: 'remove', id: Number(b.dataset.unplan) }); });
+  el.querySelectorAll('[data-roomname]').forEach((b) => { b.onclick = () => planAct({ op: 'plan', do: 'name', id: Number(b.dataset.roomname), name: $('iRoomName').value.trim() }); });
+  el.querySelectorAll('[data-roomstyle]').forEach((s) => { s.onchange = () => planAct({ op: 'plan', do: 'style', id: Number(s.dataset.roomstyle), style: s.value || null }); });
+}
+
+/**
+ * Labels over the rooms with a facility, in the 3D view: only the storey looked into (with a
+ * cutaway), and never on top of each other: a label that would cover another moves up, and one
+ * that finds no room is left out (its room can still be tapped).
+ */
+function buildingLabels() {
+  const c = ctx();
+  const seen = new Set();
+  if (ui.view === 'house' && bview) {
+    const want = [];
+    for (const f of Object.values(state.facilities)) {
+      const r = roomOf(state, f.at[0]);
+      if (!r) continue;
+      if (ui.site.cut !== 'all' && r.s !== ui.site.cut) continue;
+      const p = bview.screenOf(bview.roomPoint(r));
+      if (!p) continue;
+      want.push({ f, r, p });
+    }
+    // The selected room's first, then the nearer to the camera (lower on screen).
+    want.sort((a, b) => (ui.card === b.f.at[0]) - (ui.card === a.f.at[0]) || b.p.y - a.p.y);
+    const placed = [];
+    for (const { f, p } of want) {
+      let el = labelPool.get(f.id);
+      if (!el) { el = document.createElement('button'); el.className = 'flabel'; el.onclick = () => openFacility(f.id); $('labels').append(el); labelPool.set(f.id, el); }
+      const icon = f.status === 'building' || f.status === 'repairing' ? '⚒ ' : f.status === 'damaged' ? '✖ ' : f.order ? '● ' : '○ ';
+      const text = `${icon}${facName(c, f.type)}`;
+      if (el.textContent !== text) { el.textContent = text; el.dataset.w = ''; }
+      if (!el.dataset.w && !el.hidden) el.dataset.w = String(el.offsetWidth || 0);
+      const w = Number(el.dataset.w) || text.length * 7 + 16;
+      const h = 24;
+      let y = p.y;
+      let free = false;
+      for (let i = 0; i < 6 && !free; i++) {
+        const box = { x0: p.x - w / 2 - 3, x1: p.x + w / 2 + 3, y0: y - h, y1: y };
+        free = !placed.some((q) => box.x0 < q.x1 && box.x1 > q.x0 && box.y0 < q.y1 && box.y1 > q.y0);
+        if (free) placed.push(box); else y -= h + 2;
+      }
+      if (!free) continue;
+      seen.add(f.id);
+      el.className = `flabel ${f.status}${ui.card && f.at.includes(ui.card) ? ' sel' : ''}`;
+      el.style.transform = `translate(${Math.round(p.x)}px, ${Math.round(y)}px) translate(-50%, -100%)`;
+    }
+  }
+  for (const [k, el] of labelPool) el.hidden = !seen.has(k);
+}
+
+/** The step guide of one building: draw rooms, give them a use, build up and down, run turns. */
+function buildingSteps() {
+  const rooms = BP.roomList(state.plan);
+  const facs = Object.values(state.facilities).filter((f) => !facDef(ctx(), f)?.start);
+  const goPlan = (tool, storey = null) => () => { showSite('plan'); ui.tab = 'build'; if (storey !== null) { ui.site.storey = storey; editor.setStorey(storey); } ui.site.tool = tool; editor.setTool(tool); ui.site.hint = ''; render(); };
+  return [
+    { id: 'draw', done: rooms.length >= 3, label: L('Draw two more rooms on the plan', 'Disegna altre due stanze sulla pianta'), title: L('1. Draw your rooms', '1. Disegna le stanze'), text: L('Your hall stands on the blueprint. Pick “Room” and drag across the grid beside it: one square is 5 feet. Add a door with “Door” on the wall they share.', 'La sala è sulla pianta. Scegli “Stanza” e trascina sulla griglia accanto: un quadretto è 5 piedi. Aggiungi una porta con “Porta” sul muro in comune.'), go: goPlan('room', 0) },
+    { id: 'use', done: facs.length >= 1, label: L('Give a room a use', 'Dai un uso a una stanza'), title: L('2. Give rooms a use', '2. Dai un uso alle stanze'), text: L('Tap a room you drew: its card lists what it can become (a forge, a library, a barracks…), with the squares each needs. “Use it as this” builds it.', 'Tocca una stanza disegnata: la sua scheda elenca cosa può diventare (fucina, biblioteca, caserma…), con i quadretti che servono. “Usala così” la costruisce.'), go: goPlan('select') },
+    { id: 'up', done: rooms.some((r) => r.s !== 0) && state.plan.stairs.length >= 1, label: L('Build up or down: a storey and stairs', 'Costruisci in alto o in basso: un piano e le scale'), title: L('3. Storeys and stairs', '3. Piani e scale'), text: L('Choose a storey (top right), draw rooms over walled rooms below, then “Stairs” on a square that has a room above it.', 'Scegli un piano (in alto a destra), disegna stanze sopra stanze murate, poi “Scale” su un quadretto con una stanza sopra.'), go: goPlan('room', 1) },
+    { id: 'order', done: Object.values(state.facilities).some((f) => f.order) || state.turn >= 1, label: L('Give a facility an order', 'Dai un ordine a una struttura'), title: L('4. Staff and orders', '4. Personale e ordini'), text: L('Open a facility (Facilities tab, or tap its room): hire and give it an order.', 'Apri una struttura (scheda Strutture, o tocca la sua stanza): assumi e dai un ordine.'), go: () => { ui.tab = 'facilities'; } },
+    { id: 'advance', done: state.turn >= 1, label: L('Let a turn pass (Time tab)', 'Lascia passare un turno (scheda Tempo)'), title: L('5. Let time pass', '5. Lascia passare il tempo'), text: L('The Dungeon Master advances the days. See it in 3D: scaffolding while rooms are built, damage after a raid.', 'Il Master fa passare i giorni. Guardalo in 3D: impalcature mentre si costruisce, danni dopo un’incursione.'), go: () => { ui.tab = 'time'; } },
+  ];
+}
+
+function helpBuilding() {
+  const it = getLang() === 'it';
+  return `<h3 id="helpSite">${it ? 'Un solo edificio' : 'One building'}</h3>
+    <p>${it ? 'Un bastione può essere un solo edificio, disegnato su una pianta a quadretti di 5 piedi (alla fondazione: “Un solo edificio”, o il link ?site=building). La pianta è a sinistra, l’edificio in 3D si vede con “Vedilo in 3D”.' : 'A bastion can be one building, drawn on a blueprint of 5-foot squares (when founding: “One building”, or the link ?site=building). The plan is where you draw; “See it in 3D” shows the building rising from it.'}</p>
+    <ol>
+      <li>${it ? '<b>Disegna le stanze</b>: scheda Costruisci, “Stanza”, e trascina sulla griglia. “Aggiungi parte” fa una L; “Torre” e “Cortile” (all’aperto, con le mura e il portone) sono altri tipi. Seleziona una stanza per spostarla o trascinarne le maniglie; “Annulla” torna indietro.' : '<b>Draw rooms</b>: Build tab, “Room”, and drag across the grid. “Add a part” makes an L; “Tower” and “Yard” (open ground, walled where it meets the outside, with a gate) are other kinds. Select a room to move it or drag its handles; “Undo” steps back.'}</li>
+      <li>${it ? '<b>Porte, finestre, scale</b>: tocca un muro con “Porta”, “Finestra”, “Arco” o “Portone”; scegli un piano (in alto a destra) e disegna sopra stanze murate; “Scale” su un quadretto che ha una stanza sopra.' : '<b>Doors, windows, stairs</b>: tap a wall with “Door”, “Window”, “Arch” or “Gate”; choose a storey (top right) and draw over walled rooms below; “Stairs” on a square with a room above it.'}</li>
+      <li>${it ? '<b>Dai un uso</b>: tocca una stanza; la sua scheda elenca le strutture delle vostre regole che ci stanno, ognuna con i quadretti che richiede (“richiede 16 quadretti, questa stanza ne ha 12”). Disegnare è gratis; “Usala così” costruisce la stanza con la sua struttura, ai costi e nei giorni delle regole. Ampliare una struttura è allargarne la stanza.' : '<b>Give it a use</b>: tap a room; its card lists the facilities of your rules that fit, each with the squares it needs (“needs 16 squares, this room has 12”). Drawing is free; “Use it as this” builds the room with its facility, at the rules’ cost and days. Enlarging a facility is making its room bigger.'}</li>
+      <li>${it ? '<b>Fai passare il tempo</b> come sempre (scheda Tempo). In 3D: impalcature mentre si costruisce, muri rotti e macerie dopo un’incursione, finestre accese di notte; “Guarda dentro” apre un piano; lo stile si sceglie sotto Costruisci.' : '<b>Run turns</b> as ever (Time tab). In 3D: scaffolding while rooms are built, broken walls and rubble after a raid, lit windows by night; “Look inside” opens a storey; the style is chosen under Build.'}</li>
+    </ol>
+    <p class="small">${it ? 'Le piante di <a href="https://watabou.itch.io/dwellings" target="_blank" rel="noopener">Dwellings</a> di watabou (Procgen Arcana) si importano ed esportano dal menu (JSON). Se una stanza troppo piccola viene rifiutata o solo segnalata lo dicono le regole, e il Master può cambiarlo (menu › Impostazioni).' : 'Plans from watabou’s <a href="https://watabou.itch.io/dwellings" target="_blank" rel="noopener">Dwellings</a> (Procgen Arcana) import and export from the menu (JSON). Whether a room too small is refused or only warned about, the rules say; the DM can change it (menu › Settings).'}</p>`;
+}
+
+/** Menu › Import a Dwellings plan: a file, what it makes, then the plan replaced (DM, nothing built yet). */
+function openDwellings() {
+  modal(`<h2>${L('Import a Dwellings plan', 'Importa una pianta di Dwellings')}</h2>
+    <p>${L('<a href="https://watabou.itch.io/dwellings" target="_blank" rel="noopener">Dwellings</a> by watabou (part of Procgen Arcana) draws houses floor by floor; its “Export as JSON” file becomes this bastion’s blueprint: each floor a storey, each room a room with its name, doors, windows and stairs. watabou says its plans may be used as you like; credit is appreciated.', '<a href="https://watabou.itch.io/dwellings" target="_blank" rel="noopener">Dwellings</a> di watabou (parte di Procgen Arcana) disegna case piano per piano; il suo file “Export as JSON” diventa la pianta di questo bastione: ogni piano un piano, ogni stanza una stanza col suo nome, porte, finestre e scale. watabou dice che le sue piante si usano liberamente; citarlo è gradito.')}</p>
+    <p class="small">${L('It replaces the plan: only the DM can, and only before anything but the keep is built. The keep moves to the largest ground-floor room that fits it.', 'Sostituisce la pianta: solo il Master può farlo, e solo prima di costruire altro oltre al mastio. Il mastio va nella stanza più grande del pianterreno che lo contiene.')}</p>
+    <div class="row"><button class="primary" id="dwPick">${L('Choose the JSON file…', 'Scegli il file JSON…')}</button><button id="dwNo">${esc(t('cancel'))}</button></div>
+    <input type="file" id="dwFile" accept=".json,application/json" hidden><div id="dwOut"></div>`);
+  $('dwNo').onclick = closeModal;
+  $('dwPick').onclick = () => $('dwFile').click();
+  $('dwFile').onchange = async (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+    try { importPlan(JSON.parse(await file.text())); } catch (err) { $('dwOut').innerHTML = `<p class="warn">${esc(err.message || err)}</p>`; }
+  };
+}
+
+/** Reads a Dwellings document and, after showing what it makes, imports it. */
+function importPlan(doc) {
+  const { plan, warnings } = importDwellings(doc);
+  const out = $('dwOut') || (() => { openDwellings(); return $('dwOut'); })();
+  const per = {};
+  for (const r of plan.rooms) per[r.s] = (per[r.s] || 0) + 1;
+  out.innerHTML = `<p>${esc(L('It makes', 'Diventa'))}: ${esc(Object.entries(per).sort((a, b) => a[0] - b[0]).map(([s, k]) => `${storeyName(Number(s), getLang())} ${k}`).join(' · '))}; ${plan.stairs.length} ${esc(L('flights of stairs', 'rampe di scale'))}.</p>
+    ${warnings.length ? `<ul class="small">${warnings.map((w) => `<li>${esc(w)}</li>`).join('')}</ul>` : ''}
+    <div class="row"><button class="primary" id="dwGo">${esc(L('Use this plan', 'Usa questa pianta'))}</button></div>`;
+  $('dwGo').onclick = async () => {
+    if (await act({ op: 'plan', do: 'import', plan })) { closeModal(); ui.site.undo = []; editor.fit(); toast(L('Plan imported: tap a room to give it a use.', 'Pianta importata: tocca una stanza per darle un uso.'), '', 5000); }
+  };
+}
+
 // ---------------------------------------------------------------------------------------------
 // Buttons and boot
 
-$('bView').onclick = () => switchView(ui.view === 'above' ? 'below' : 'above');
-$('bCenter').onclick = () => views.frame(state, ctx());
+$('bView').onclick = () => (isBuilding() ? showSite(ui.view === 'plan' ? 'house' : 'plan') : switchView(ui.view === 'above' ? 'below' : 'above'));
+$('bCenter').onclick = () => frameView();
 $('bMenu').onclick = openMenu;
-$('bHelp').onclick = openHelp;
+$('bHelp').onclick = () => openHelp(isBuilding() ? 'helpSite' : null);
 $('bAch').onclick = () => window.openachievements?.toggleList();
 $('tabs').addEventListener('click', (e) => { const b = e.target.closest('[data-tab]'); if (b) { ui.tab = b.dataset.tab; render(); } });
 $('stores').addEventListener('click', (e) => { const b = e.target.closest('[data-tip]'); if (b) toast(b.dataset.tip, '', 5000); });
@@ -1572,19 +2098,21 @@ async function boot() {
   const saved = last && loadStored(store.raw, last);
   const join = params.get('join');
   const opened = saved ? await useSaved(saved) : false;
-  if (!saved) newBastion({ name: t('defaultName'), keep: false });
+  if (!saved) newBastion({ name: t('defaultName'), keep: false, site: siteWanted() });
   if (join) {
     ui.tab = 'party';
     render();
     joinRoom(join, null);
   }
-  if (!saved && !join) welcome();
+  // ?site=building asks for a one-building bastion: the welcome offers it (a saved one is kept).
+  if ((!saved || (siteWanted() === 'building' && saved.state.site !== 'building')) && !join) welcome();
   void opened;
   window.__openbastion = {
     get state() { return state; }, get ctx() { return ctx(); }, get ui() { return ui; }, get party() { return party; },
     screenOf: (key) => views.screenOf(key, state), dock: () => $('dock').getBoundingClientRect(),
     act, switchView, setMode, placeAt, tapAt, openFacility, printSheet, views, fingerprint: () => fingerprint(state), render, newBastion, welcome, openMenu, openSettings, openRules, applyRules, importRules, startParty, joinRoom, openRoom, aboveSpots, belowSpots, selectPlace: (key) => { ui.card = key; render(); },
     get library() { return LIB; }, get custom() { return CUSTOM; }, editRules, useSaved, sheet: () => sheetHTML(state, ctx()),
+    get editor() { return editor; }, get bview() { return bview; }, showSite, planAct, planUndo, openRoomCard, importPlan, openDwellings, setSiteOpt,
   };
 }
 

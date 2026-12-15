@@ -201,9 +201,8 @@ export function prune(plan) {
   const seenS = new Set();
   plan.stairs = plan.stairs.filter((st) => {
     const k = `${st.s},${st.x},${st.y}`;
-    // One flight per cell: none up from a cell a flight comes up into.
-    const clash = seenS.has(k) || plan.stairs.some((o) => o !== st && o.x === st.x && o.y === st.y && o.s + 1 === st.s);
-    const ok = !clash && !stairsProblem(plan, st);
+    // One flight up from a cell (flights may stack, storey on storey, as in a stair tower).
+    const ok = !seenS.has(k) && !stairsProblem(plan, st);
     seenS.add(k);
     if (!ok) gone.stairs++;
     return ok;

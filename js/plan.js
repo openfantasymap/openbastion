@@ -126,6 +126,13 @@ const STOREY_IT = { '-1': 'Cantina', 0: 'Pianterreno', 1: 'Primo piano', 2: 'Sec
 /** A storey's name. */
 export const storeyName = (s, lang = 'en') => (lang === 'it' ? STOREY_IT : STOREY_EN)[s] ?? `${s}`;
 
+/** The extent of every room of a blueprint, in squares. */
+export function planBounds(plan) {
+  let x0 = Infinity; let y0 = Infinity; let x1 = -Infinity; let y1 = -Infinity;
+  for (const r of Object.values(plan.rooms)) for (const [x, y, w, h] of r.rects) { x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x + w); y1 = Math.max(y1, y + h); }
+  return Number.isFinite(x0) ? { x0, y0, x1, y1 } : null;
+}
+
 /** The storeys a blueprint has rooms on, lowest first. */
 export const storeysOf = (plan) => [...new Set(Object.values(plan.rooms).map((r) => r.s))].sort((a, b) => a - b);
 
@@ -135,7 +142,7 @@ export const storeysOf = (plan) => [...new Set(Object.values(plan.rooms).map((r)
  * its swing, windows as a double line, a gate as a wide gap between posts, stairs as treads with
  * "up" or "down", and each room named (its facility, else its own name). `nameOf(room)` names it.
  */
-export function storeyPlan(state, ctx, s, { width = 400, height = 260, nameOf = null } = {}) {
+export function storeyPlan(state, ctx, s, { width = 400, height = 260, nameOf = null, bounds = null } = {}) {
   const plan = state.plan;
   const rooms = Object.values(plan.rooms).filter((r) => r.s === s).sort((a, b) => a.id - b.id);
   const below = Object.values(plan.rooms).filter((r) => r.s === s - 1 && r.kind !== 'yard');
@@ -149,12 +156,14 @@ export function storeyPlan(state, ctx, s, { width = 400, height = 260, nameOf = 
   let x0 = Infinity; let y0 = Infinity; let x1 = -Infinity; let y1 = -Infinity;
   for (const r of [...rooms, ...below]) for (const [x, y] of cellsOfRoom(r)) { x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x + 1); y1 = Math.max(y1, y + 1); }
   if (!Number.isFinite(x0)) { x0 = 0; y0 = 0; x1 = 4; y1 = 4; }
+  // Every storey at one scale: the whole building's extent, when given.
+  if (bounds) ({ x0, y0, x1, y1 } = bounds);
   const fac = new Map();
   for (const f of Object.values(state.facilities)) if (f.at[0].startsWith('r:')) fac.set(Number(f.at[0].slice(2)), f);
   const out = [];
   const labels = [];
   // The storey below, faintly, so an upper floor reads over what carries it.
-  for (const r of below) for (const [x, y] of cellsOfRoom(r)) if (!cells.has(`${x},${y}`)) out.push(`<rect x="${x}" y="${y}" width="1" height="1" fill="none" stroke="#bbb" stroke-width="0.03" stroke-dasharray="0.1 0.1"/>`);
+  for (const r of below) for (const [x, y] of cellsOfRoom(r)) if (!cells.has(`${x},${y}`)) out.push(`<rect x="${x}" y="${y}" width="1.02" height="1.02" fill="#eee"/>`);
   const open = new Map(plan.open.filter((o) => o.s === s).map((o) => [`${o.x},${o.y},${o.d}`, o]));
   for (const r of rooms) {
     const f = fac.get(r.id);
@@ -202,8 +211,8 @@ export function storeyPlan(state, ctx, s, { width = 400, height = 260, nameOf = 
     const cy = cs.reduce((a, c) => a + c[1] + 0.5, 0) / cs.length;
     const name = nameOf ? nameOf(r, f) : (f ? tr(ctx.cat.facilities[f.type]) : r.name || '');
     const status = f ? (f.status === 'damaged' ? ' ✖' : f.status === 'building' ? ' …' : '') : '';
-    if (name) labels.push(`<text x="${f2(cx)}" y="${f2(cy + 0.15)}" font-size="0.48" text-anchor="middle" font-family="Georgia, serif" font-weight="bold" paint-order="stroke" stroke="#fff" stroke-width="0.18">${esc(name + status)}</text>`);
-    labels.push(`<text x="${f2(cx)}" y="${f2(cy + 0.7)}" font-size="0.32" text-anchor="middle" font-family="Georgia, serif" paint-order="stroke" stroke="#fff" stroke-width="0.12">${cs.length} sq</text>`);
+    if (name) labels.push(`<text x="${f2(cx)}" y="${f2(cy + 0.15)}" font-size="0.62" text-anchor="middle" font-family="Georgia, serif" font-weight="bold" paint-order="stroke" stroke="#fff" stroke-width="0.2">${esc(name + status)}</text>`);
+    labels.push(`<text x="${f2(cx)}" y="${f2(cy + 0.7)}" font-size="0.42" text-anchor="middle" font-family="Georgia, serif" paint-order="stroke" stroke="#fff" stroke-width="0.14">${cs.length} sq</text>`);
   }
   // Stairs: treads, and which way they go from here.
   for (const st of plan.stairs) {

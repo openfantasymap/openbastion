@@ -226,7 +226,7 @@ export function toPackage(model) {
   // book.toml: the bastion system and the facilities.
   // Empty sections are written as `key = []` at the top (TOML puts keys after a table header in it).
   const empty = [['category', m.categories], ['size', m.sizes], ['level', m.levels], ['order_kind', m.orderKinds], ['facility', m.facilities], ['defender', m.defenders], ['event_table', m.tables]].filter(([, l]) => !l.length);
-  let cat = `${HEADER(m)}${empty.length ? `\n${empty.map(([k]) => `${k} = []`).join('\n')}\n` : ''}\n[system]\n${fields({ name: m.meta.name, name_it: m.meta.name_it || undefined, space_unit: S.space_unit || undefined, start_level: Math.round(Number(S.start_level) || 0), source: m.meta.source || undefined })}`;
+  let cat = `${HEADER(m)}${empty.length ? `\n${empty.map(([k]) => `${k} = []`).join('\n')}\n` : ''}\n[system]\n${fields({ name: m.meta.name, name_it: m.meta.name_it || undefined, space_unit: S.space_unit || undefined, start_level: Math.round(Number(S.start_level) || 0), source: m.meta.source || undefined, space_squares: Number(S.space_squares) > 0 ? Number(S.space_squares) : undefined, room_fit: ['warn', 'off'].includes(S.room_fit) ? S.room_fit : undefined })}`;
   const list = (key, items, body) => items.map((x) => `\n[[${key}]]\n${body(x)}`).join('');
   cat += list('category', m.categories, (c) => fields({ id: c.id, ...words(c), counts: !!c.counts, acquire: c.acquire === 'grant' ? 'grant' : 'build', enlarge: c.enlarge !== false }));
   cat += list('size', m.sizes, (z) => fields({ id: z.id, ...words(z), space: Number(z.space) || 0, build: cost(z.build), enlarge: cost(z.enlarge) }));
@@ -237,6 +237,7 @@ export function toPackage(model) {
       id: f.id, ...words(f), category: f.category || undefined, level: Number(f.level) ? Math.round(Number(f.level)) : undefined, size: f.size || undefined,
       hirelings: Math.max(0, Math.round(Number(f.hirelings) || 0)), notes: f.notes || undefined, source: f.source || undefined,
       where: 'either', seat: ['any'], model: f.model || undefined, build: f.cost ? cost(f.cost) : undefined,
+      furnish: f.furnish || undefined, rooms: f.rooms ? [f.rooms] : undefined,
     });
     for (const o of f.orders) {
       const kind = m.orderKinds.find((k) => k.id === o.kind);
@@ -357,6 +358,8 @@ export function fromPackage(files) {
     village_cost: Number(man.engine?.village_cost ?? DEFAULTS.village_cost),
     dig_cost: Number(man.engine?.dig_cost_per_cell ?? DEFAULTS.dig_cost),
     space_unit: cat.system.space_unit || '',
+    ...(cat.system.space_squares ? { space_squares: cat.system.space_squares } : {}),
+    ...(cat.system.room_fit ? { room_fit: cat.system.room_fit } : {}),
     use: { gates: toggles.gates !== false, events: toggles.events !== false, attacks: toggles.attacks !== false },
   };
   m.goods = (man.resource || []).filter((r) => r.id.startsWith('Book.')).map((r) => ({ id: r.id.slice(5), name: r.name || r.id, name_it: r.name_it || '', unit: r.unit || '', value: r.value ?? 0 }));
@@ -367,6 +370,7 @@ export function fromPackage(files) {
   m.facilities = (cat.facility || []).map((f) => ({
     ...own(f, ['id', 'name', 'name_it', 'text', 'notes', 'source']), category: f.category || '', level: f.level ?? 0, size: f.size || '', hirelings: f.hirelings ?? 0,
     cost: f.build ? costBack(f.build) : null, ...(f.model ? { model: f.model } : {}),
+    ...(f.furnish ? { furnish: f.furnish } : {}), ...(f.rooms?.length ? { rooms: f.rooms[0] } : {}),
     orders: (f.order || []).map((o) => {
       const kind = (cat.order_kind || []).find((k) => k.id === o.kind);
       const named = !(kind && o.name === kind.name);

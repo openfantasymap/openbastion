@@ -386,3 +386,35 @@ test('one building inside a host world: the gate and the outer rooms are its por
   assert.ok(a.places.includes('host:village') && a.places.includes('r:1') && !a.places.some((k) => k.startsWith('w:')));
   assert.ok((a.maps['World.Population']['r:1'] || 0) > 0, 'the host\'s people reach the hall');
 });
+
+test('the rules editor writes the one-building fields: a facility\'s furnishing and room, squares per space, the size rule', async () => {
+  const { testModel } = await import('./book-fixture.mjs');
+  const { toPackage, fromPackage } = await import('../js/book.js');
+  const m = testModel();
+  m.settings.space_squares = 4;
+  m.settings.room_fit = 'warn';
+  m.facilities[0].furnish = 'library';
+  m.facilities[1].rooms = 'tower';
+  const { C: BC } = await testSet(m);
+  const ctx = BC({ preset: 'standard' });
+  assert.equal(ctx.sys.space_squares, 4);
+  assert.equal(ctx.sys.room_fit, 'warn');
+  assert.equal(squaresNeeded(ctx, ctx.cat.facilities['test-facility-a']), 8, 'small: 2 units of space, 4 squares each');
+  assert.equal(setFor(ctx.cat.facilities['test-facility-a'], FURNISH), 'library');
+  assert.deepEqual(roomsFor(ctx.cat.facilities['test-facility-b'], ctx.sys), ['tower']);
+  assert.ok(roomTakes(['tower'], { kind: 'tower', s: 0 }) && !roomTakes(['tower'], { kind: 'room', s: 0 }));
+  const back = fromPackage(toPackage(m).files);
+  assert.equal(back.settings.space_squares, 4);
+  assert.equal(back.facilities[0].furnish, 'library');
+  assert.equal(back.facilities[1].rooms, 'tower');
+});
+
+test('stairs stack in a stair tower: a flight up from each storey', () => {
+  const { st, A, room } = house();
+  for (const s of [0, 1, 2]) room(s, 'tower', [[10, 10, 3, 3]]);
+  room(3, 'tower', [[10, 10, 3, 3]]);
+  for (const s of [0, 1, 2]) A({ op: 'plan', do: 'stairs', s, x: 11, y: 11 });
+  assert.deepEqual(st.plan.stairs.map((x) => x.s), [0, 1, 2]);
+  const ids = links(st.plan).pairs.length;
+  assert.equal(ids, 3, 'four tower storeys joined by three flights');
+});
