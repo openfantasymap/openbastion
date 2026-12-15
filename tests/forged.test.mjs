@@ -200,3 +200,23 @@ test('the files on disk are the ones the service worker keeps', () => {
   const sw = readFileSync(`${root}sw.js`, 'utf8');
   for (const f of Object.keys(forgedPkg.files)) assert.ok(sw.includes(`'rules/forged/${f}'`), f);
 });
+
+test('every lair room is furnished: its set exists, its models and drawn pieces are known', async () => {
+  const { parts, setFor, placeFurniture } = await import('../js/building/furnish.js');
+  const FURNISH = JSON.parse(readFileSync(`${root}data/furnishing.json`, 'utf8'));
+  const drawn = ['@hearth', '@pool', '@well', '@bars', '@stall', '@crops', '@hay', '@rug', '@ring', '@cardtable', '@boat', '@trapdoor', '@dummy'];
+  const c = compileRules(set, { preset: 'srd' });
+  const { st, A, room } = lair();
+  for (const def of Object.values(c.cat.facilities)) {
+    const id = setFor(def, FURNISH);
+    assert.equal(id, def.furnish, `${def.id} gets its own set`);
+    const s = FURNISH.sets[id];
+    for (const hint of [...(s.wall || []), ...(s.corner || []), ...(s.centre || []), ...(s.floor || [])]) {
+      for (const p of parts(hint)) assert.ok(p.name.startsWith('@') ? drawn.includes(p.name) : FURNISH.models[p.name], `${id}: ${p.name}`);
+    }
+  }
+  const at = room(4, 4);
+  const items = placeFurniture(st.plan, st.plan.rooms[Number(at.slice(2))], FURNISH.sets.gambling);
+  assert.ok(items.some((x) => x.hint === '@cardtable') && items.some((x) => x.floor), 'a gaming table on a rug');
+  A({ op: 'plan', do: 'name', id: Number(at.slice(2)), name: 'The back room' });
+});

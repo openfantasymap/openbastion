@@ -88,6 +88,15 @@
     "archery": { "name": "Archery range", "name_it": "Tiro con l’arco", "match": ["archer", "range", "training", "drill", "yard"], "wall": ["target", "weaponrack"], "corner": ["barrel"], "centre": ["@hay"], "gap": 3 },
     "well": { "name": "Well", "name_it": "Pozzo", "match": ["well", "spring"], "centre": ["@well"], "corner": ["barrel"], "wall": [], "gap": 4 },
     "yard": { "name": "Courtyard", "name_it": "Cortile", "match": ["court", "bailey", "ward", "wall"], "wall": ["crates", "barrel"], "corner": ["sacks"], "centre": [], "gap": 4 },
-    "stable": { "name": "Stables", "name_it": "Stalle", "match": ["stable", "barn", "kennel", "mews", "pen", "byre"], "wall": ["@hay", "barrel"], "corner": ["sacks"], "centre": ["@hay"], "gap": 3 }
+    "stable": { "name": "Stables", "name_it": "Stalle", "match": ["stable", "barn", "kennel", "mews", "pen", "byre", "carriage"], "wall": ["@hay", "barrel"], "corner": ["sacks"], "centre": ["@hay"], "gap": 3 },
+    "hideout": { "name": "Hideout common room", "name_it": "Sala comune del covo", "match": ["hideout", "lair", "common", "den"], "wall": ["crates", "shelves_full", "barrels", "map"], "corner": ["candles", "keg"], "centre": ["table map:0:0:0:1:0.42 chair:0:-0.42:0 chair:0:0.42:180 stool:-0.42:0"], "floor": ["@rug"], "gap": 2 },
+    "quarters": { "name": "Crew quarters", "name_it": "Alloggi della banda", "match": ["quarters", "loft", "flop", "crash"], "wall": ["pallet", "trunk", "bed"], "corner": ["chest", "candles"], "centre": ["table_small stool:0:-0.38"], "gap": 3 },
+    "training": { "name": "Sparring room", "name_it": "Sala d’armi", "match": ["sparring", "training", "practice", "gym"], "wall": ["weaponrack", "target", "sword_shield"], "corner": ["barrel", "trunk"], "centre": ["@dummy"], "gap": 2 },
+    "hidden": { "name": "Hidden entrance", "name_it": "Ingresso nascosto", "match": ["hidden", "secret", "passage", "entrance"], "wall": ["bookcase_plain", "crates", "shelves"], "corner": ["barrels", "torch"], "centre": ["@trapdoor"], "gap": 4 },
+    "dock": { "name": "Boat dock", "name_it": "Attracco", "match": ["boat", "dock", "wharf", "jetty", "slip"], "floor": ["@pool"], "wall": ["crates", "barrels", "sacks"], "corner": ["barrel"], "centre": ["@boat"], "gap": 4 },
+    "gambling": { "name": "Gambling den", "name_it": "Bisca", "match": ["gambling", "gaming", "casino", "vice", "card", "dice"], "wall": ["keg", "shelves_full", "barrel"], "corner": ["candles", "keg"], "centre": ["@cardtable"], "floor": ["@rug"], "gap": 2 },
+    "pit": { "name": "Fighting pit", "name_it": "Fossa dei combattimenti", "match": ["pit", "arena", "ring", "fight"], "floor": ["@ring"], "wall": ["bench:0:0:0", "barrel", "torch"], "corner": ["pillar", "keg"], "centre": [], "gap": 4 },
+    "infirmary": { "name": "Infirmary", "name_it": "Infermeria", "match": ["infirmary", "hospital", "physick", "surgery", "sick", "clinic"], "wall": ["bed", "shelves_full", "bed"], "corner": ["candles", "chest"], "centre": ["table_work candles:0:0:0:1:0.42"], "gap": 2 },
+    "fence": { "name": "Fence’s back room", "name_it": "Retrobottega del ricettatore", "match": ["fence", "pawn", "backroom", "back room", "smuggl"], "wall": ["shelves_full", "chest_large", "crates"], "corner": ["chest_gold", "boxes"], "centre": ["table coins:0:0:0:1:0.42 chair:0:-0.42:0 journal:0.2:0.1:0:1:0.42"], "gap": 2 }
   }
 }
