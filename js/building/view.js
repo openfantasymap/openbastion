@@ -270,6 +270,8 @@ export class BuildingView {
       case 'rug': m = std(P.accent, null, { roughness: 1 }); break;
       case 'cloth': m = std(P.accent, null, { roughness: 1, side: THREE.DoubleSide }); break;
       case 'iron': m = std(0x3b3b40, null, { roughness: 0.5, metalness: 0.6 }); break;
+      case 'felt': m = std(0x2f6b3a, null, { roughness: 1 }); break;
+      case 'sand': m = std(0xc8a86a, this.tex.gravel, { roughness: 1 }); break;
       default: m = std(0xff00ff);
     }
     this.mats.set(k, m);
@@ -700,6 +702,21 @@ export class BuildingView {
       }
     } else if (name === '@crops') {
       for (const [x, y] of cells) for (const k of [0.25, 0.75]) batch.box(this.mat(pc.style, 'crops'), 0.8, 0.12, 0.14, x + 0.5, y0 + 0.06, y + k);
+    } else if (name === '@ring') {
+      // A fighting pit: sand inside the room's inner squares, a low wall and corner posts with ropes.
+      const area = inner.length ? inner : cells;
+      for (const [x, y] of area) batch.box(this.mat(pc.style, 'sand'), 1, 0.03, 1, x + 0.5, y0 + 0.03, y + 0.5);
+      for (const [x, y, w, d] of cellsToRects(area)) {
+        const m = this.mat(pc.style, 'wood');
+        batch.box(m, w, 0.32, 0.08, x + w / 2, y0 + 0.16, y); batch.box(m, w, 0.32, 0.08, x + w / 2, y0 + 0.16, y + d);
+        batch.box(m, 0.08, 0.32, d, x, y0 + 0.16, y + d / 2); batch.box(m, 0.08, 0.32, d, x + w, y0 + 0.16, y + d / 2);
+        for (const [px, pz] of [[x, y], [x + w, y], [x, y + d], [x + w, y + d]]) batch.box(m, 0.1, 1.1, 0.1, px, y0 + 0.55, pz);
+        const rope = this.mat(pc.style, 'hay');
+        for (const h of [0.6, 0.9]) {
+          batch.box(rope, w, 0.03, 0.03, x + w / 2, y0 + h, y); batch.box(rope, w, 0.03, 0.03, x + w / 2, y0 + h, y + d);
+          batch.box(rope, 0.03, 0.03, d, x, y0 + h, y + d / 2); batch.box(rope, 0.03, 0.03, d, x + w, y0 + h, y + d / 2);
+        }
+      }
     }
   }
 
@@ -728,6 +745,36 @@ export class BuildingView {
       batch.box(this.mat(S, 'wood'), 0.9, 0.5, 0.35, x, y + 0.25, z + 0.2);
     } else if (name === '@hay') {
       batch.box(this.mat(S, 'hay'), 0.6, 0.35, 0.4, x, y + 0.18, z, rot);
+    } else if (name === '@cardtable') {
+      // A gaming table: a felt top on a pedestal, stools round it, a stack of chips.
+      batch.box(this.mat(S, 'wood'), 0.18, 0.62, 0.18, x, y + 0.31, z);
+      batch.box(this.mat(S, 'felt'), 0.8, 0.06, 0.8, x, y + 0.64, z);
+      batch.box(this.mat(S, 'wood'), 0.86, 0.04, 0.86, x, y + 0.6, z);
+      for (const [dx, dz] of [[0, -0.55], [0, 0.55], [-0.55, 0], [0.55, 0]]) batch.box(this.mat(S, 'dark'), 0.22, 0.4, 0.22, x + dx, y + 0.2, z + dz);
+      batch.box(this.mat(S, 'trim'), 0.1, 0.08, 0.1, x + 0.15, y + 0.71, z - 0.1);
+    } else if (name === '@boat') {
+      // A rowing boat moored in the dock's water: a hull, its gunwales and a thwart.
+      const m = this.mat(S, 'wood');
+      const g = new THREE.BoxGeometry(0.5, 0.22, 1.5);
+      const p = g.attributes.position;
+      for (let i = 0; i < p.count; i++) if (p.getY(i) < 0) p.setX(i, p.getX(i) * 0.55);
+      g.computeVertexNormals();
+      g.rotateY(rot);
+      g.translate(x, y + 0.14, z);
+      batch.add(m, g);
+      batch.box(this.mat(S, 'dark'), 0.44, 0.04, 0.12, x, y + 0.26, z, rot);
+    } else if (name === '@trapdoor') {
+      // A hidden way in: a trapdoor in the floor with an iron ring, and a ladder going down.
+      batch.box(this.mat(S, 'wood'), 0.8, 0.04, 0.8, x, y + 0.03, z, rot);
+      batch.box(this.mat(S, 'dark'), 0.82, 0.02, 0.06, x, y + 0.05, z, rot);
+      batch.box(this.mat(S, 'iron'), 0.14, 0.03, 0.14, x + 0.22, y + 0.07, z, rot);
+    } else if (name === '@dummy') {
+      // A training dummy: a post, a stuffed body and arms.
+      batch.box(this.mat(S, 'wood'), 0.1, 1.5, 0.1, x, y + 0.75, z);
+      batch.box(this.mat(S, 'hay'), 0.34, 0.5, 0.24, x, y + 1.05, z, rot);
+      batch.box(this.mat(S, 'wood'), 0.8, 0.07, 0.07, x, y + 1.2, z, rot);
+      batch.box(this.mat(S, 'hay'), 0.2, 0.2, 0.2, x, y + 1.42, z, rot);
+      batch.box(this.mat(S, 'dark'), 0.5, 0.06, 0.5, x, y + 0.03, z);
     }
   }
 

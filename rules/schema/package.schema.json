@@ -691,6 +691,9 @@
     },
     "attack_rule": {
      "$ref": "#/$defs/attack_rule"
+    },
+    "crew": {
+     "$ref": "#/$defs/crew"
     }
    },
    "additionalProperties": false
@@ -940,6 +943,9 @@
      "pattern": "^[a-z][a-z0-9-]*$",
      "patternText": "lower-case letters, digits and dashes",
      "description": "one building: the furnishing set drawn in its room (data/furnishing.json)"
+    },
+    "crew": {
+     "$ref": "#/$defs/facility_crew"
     }
    },
    "additionalProperties": false
@@ -1486,7 +1492,8 @@
      "enum": [
       "none",
       "sum",
-      "dice"
+      "dice",
+      "fitd"
      ]
     },
     "dice": {
@@ -1558,6 +1565,830 @@
        }
       },
       "additionalProperties": false
+     }
+    }
+   },
+   "additionalProperties": false
+  },
+  "crew_effects": {
+   "type": "object",
+   "properties": {
+    "coin": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "string",
+       "pattern": "^[-+*() a-z_0-9.]+$",
+       "patternText": "a number or a sum such as -(wanted+3) or -tier"
+      }
+     ],
+     "description": "a number, or a sum of tier (the faction's), crew_tier, wanted and heat, such as -(wanted+3)"
+    },
+    "rep": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "string",
+       "pattern": "^[-+*() a-z_0-9.]+$",
+       "patternText": "a number or a sum such as -(wanted+3) or -tier"
+      }
+     ],
+     "description": "a number, or a sum of tier (the faction's), crew_tier, wanted and heat, such as -(wanted+3)"
+    },
+    "heat": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "string",
+       "pattern": "^[-+*() a-z_0-9.]+$",
+       "patternText": "a number or a sum such as -(wanted+3) or -tier"
+      }
+     ],
+     "description": "a number, or a sum of tier (the faction's), crew_tier, wanted and heat, such as -(wanted+3)"
+    },
+    "wanted": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "string",
+       "pattern": "^[-+*() a-z_0-9.]+$",
+       "patternText": "a number or a sum such as -(wanted+3) or -tier"
+      }
+     ],
+     "description": "a number, or a sum of tier (the faction's), crew_tier, wanted and heat, such as -(wanted+3)"
+    },
+    "hold": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "string",
+       "pattern": "^[-+*() a-z_0-9.]+$",
+       "patternText": "a number or a sum such as -(wanted+3) or -tier"
+      }
+     ],
+     "description": "a number, or a sum of tier (the faction's), crew_tier, wanted and heat, such as -(wanted+3)"
+    },
+    "status": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "string",
+       "pattern": "^[-+*() a-z_0-9.]+$",
+       "patternText": "a number or a sum such as -(wanted+3) or -tier"
+      }
+     ],
+     "description": "a number, or a sum of tier (the faction's), crew_tier, wanted and heat, such as -(wanted+3)"
+    },
+    "claim": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "string",
+       "pattern": "^[-+*() a-z_0-9.]+$",
+       "patternText": "a number or a sum such as -(wanted+3) or -tier"
+      }
+     ],
+     "description": "a number, or a sum of tier (the faction's), crew_tier, wanted and heat, such as -(wanted+3)"
+    },
+    "stress": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "string",
+       "pattern": "^[-+*() a-z_0-9.]+$",
+       "patternText": "a number or a sum such as -(wanted+3) or -tier"
+      }
+     ],
+     "description": "a number, or a sum of tier (the faction's), crew_tier, wanted and heat, such as -(wanted+3)"
+    },
+    "harm": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "string",
+       "pattern": "^[-+*() a-z_0-9.]+$",
+       "patternText": "a number or a sum such as -(wanted+3) or -tier"
+      }
+     ],
+     "description": "a number, or a sum of tier (the faction's), crew_tier, wanted and heat, such as -(wanted+3)"
+    },
+    "cohort": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "string",
+       "pattern": "^[-+*() a-z_0-9.]+$",
+       "patternText": "a number or a sum such as -(wanted+3) or -tier"
+      }
+     ],
+     "description": "a number, or a sum of tier (the faction's), crew_tier, wanted and heat, such as -(wanted+3)"
+    },
+    "entangle": {
+     "type": "boolean"
+    },
+    "war": {
+     "type": "boolean"
+    },
+    "clear_heat": {
+     "type": "boolean"
+    },
+    "note": {
+     "type": "string"
+    },
+    "note_it": {
+     "type": "string"
+    }
+   },
+   "additionalProperties": false,
+   "description": "what a choice does: coin, rep, heat, wanted, hold, status (with the faction concerned), claim (-1: lose one), stress and harm (to a scoundrel), cohort (harm to a cohort), entangle (roll another), war, clear_heat, note"
+  },
+  "crew": {
+   "type": "object",
+   "description": "a crew and its lair, the Forged in the Dark way (RULES-FORMAT.md, \"A crew and its lair\")",
+   "properties": {
+    "name": {
+     "type": "string",
+     "minLength": 1
+    },
+    "name_it": {
+     "type": "string",
+     "minLength": 1
+    },
+    "text": {
+     "type": "string"
+    },
+    "text_it": {
+     "type": "string"
+    },
+    "source": {
+     "type": "string"
+    },
+    "start_tier": {
+     "type": "number",
+     "minimum": 0
+    },
+    "start_hold": {
+     "type": "number",
+     "minimum": 0
+    },
+    "start_upgrades": {
+     "type": "number",
+     "minimum": 0
+    },
+    "rep_track": {
+     "type": "number",
+     "minimum": 0
+    },
+    "turf_max": {
+     "type": "number",
+     "minimum": 0
+    },
+    "rep_min": {
+     "type": "number",
+     "minimum": 0
+    },
+    "tier_cost": {
+     "type": "number",
+     "minimum": 0
+    },
+    "tier_max": {
+     "type": "number",
+     "minimum": 0
+    },
+    "heat_track": {
+     "type": "number",
+     "minimum": 0
+    },
+    "wanted_max": {
+     "type": "number",
+     "minimum": 0
+    },
+    "vault_base": {
+     "type": "number",
+     "minimum": 0
+    },
+    "activities": {
+     "type": "number",
+     "minimum": 0
+    },
+    "activities_war": {
+     "type": "number",
+     "minimum": 0
+    },
+    "extra_activity": {
+     "type": "number",
+     "minimum": 0
+    },
+    "pc_coin_max": {
+     "type": "number",
+     "minimum": 0
+    },
+    "stress_max": {
+     "type": "number",
+     "minimum": 0
+    },
+    "trauma_max": {
+     "type": "number",
+     "minimum": 0
+    },
+    "healing_clock": {
+     "type": "number",
+     "minimum": 0
+    },
+    "crew_xp_track": {
+     "type": "number",
+     "minimum": 0
+    },
+    "advance_boxes": {
+     "type": "number",
+     "minimum": 0
+    },
+    "cohort_boxes": {
+     "type": "number",
+     "minimum": 0
+    },
+    "war_heat": {
+     "type": "number",
+     "minimum": 0
+    },
+    "restricted_heat": {
+     "type": "number",
+     "minimum": 0
+    },
+    "asset_coin": {
+     "type": "number",
+     "minimum": 0
+    },
+    "repair_coin": {
+     "type": "number",
+     "minimum": 0
+    },
+    "cohort_replace": {
+     "type": "number",
+     "minimum": 0
+    },
+    "project_size": {
+     "type": "number",
+     "minimum": 0
+    },
+    "tithe": {
+     "type": "number",
+     "minimum": 0
+    },
+    "lair_at": {
+     "type": "array",
+     "items": {
+      "type": "integer",
+      "minimum": 0
+     },
+     "minItems": 2,
+     "maxItems": 2
+    },
+    "traumas": {
+     "type": "array",
+     "items": {
+      "$ref": "#/$defs/id"
+     }
+    },
+    "activity": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "required": [
+       "id",
+       "name"
+      ],
+      "properties": {
+       "id": {
+        "$ref": "#/$defs/id"
+       },
+       "name": {
+        "type": "string",
+        "minLength": 1
+       },
+       "name_it": {
+        "type": "string",
+        "minLength": 1
+       },
+       "text": {
+        "type": "string"
+       },
+       "text_it": {
+        "type": "string"
+       },
+       "kind": {
+        "enum": [
+         "asset",
+         "project",
+         "recover",
+         "heat",
+         "train",
+         "vice",
+         "cohort"
+        ]
+       },
+       "dice": {
+        "enum": [
+         "tier",
+         "action",
+         "quality",
+         "lowest",
+         "none"
+        ]
+       },
+       "ladder": {
+        "type": "array",
+        "items": {
+         "type": "number"
+        },
+        "minItems": 4,
+        "maxItems": 4
+       }
+      },
+      "additionalProperties": false
+     }
+    },
+    "claim": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "required": [
+       "id",
+       "name"
+      ],
+      "properties": {
+       "id": {
+        "$ref": "#/$defs/id"
+       },
+       "name": {
+        "type": "string",
+        "minLength": 1
+       },
+       "name_it": {
+        "type": "string",
+        "minLength": 1
+       },
+       "text": {
+        "type": "string"
+       },
+       "text_it": {
+        "type": "string"
+       },
+       "turf": {
+        "type": "boolean"
+       },
+       "at": {
+        "type": "array",
+        "items": {
+         "type": "integer",
+         "minimum": 0
+        },
+        "minItems": 2,
+        "maxItems": 2
+       },
+       "links": {
+        "type": "array",
+        "items": {
+         "$ref": "#/$defs/id"
+        }
+       },
+       "payoff_coin": {
+        "type": "number",
+        "minimum": 0
+       },
+       "tags": {
+        "type": "array",
+        "items": {
+         "$ref": "#/$defs/id"
+        }
+       },
+       "heat": {
+        "type": "number"
+       },
+       "rep": {
+        "type": "number"
+       },
+       "income": {
+        "type": "boolean"
+       },
+       "dice": {
+        "type": "object",
+        "additionalProperties": {
+         "type": "integer"
+        }
+       },
+       "scale": {
+        "type": "object",
+        "additionalProperties": {
+         "type": "integer"
+        }
+       },
+       "venue": {
+        "type": "boolean"
+       }
+      },
+      "additionalProperties": false
+     }
+    },
+    "upgrade": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "required": [
+       "id",
+       "name"
+      ],
+      "properties": {
+       "id": {
+        "$ref": "#/$defs/id"
+       },
+       "name": {
+        "type": "string",
+        "minLength": 1
+       },
+       "name_it": {
+        "type": "string",
+        "minLength": 1
+       },
+       "text": {
+        "type": "string"
+       },
+       "text_it": {
+        "type": "string"
+       },
+       "boxes": {
+        "type": "integer",
+        "minimum": 0
+       }
+      },
+      "additionalProperties": false
+     }
+    },
+    "cohort_type": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "required": [
+       "id",
+       "name"
+      ],
+      "properties": {
+       "id": {
+        "$ref": "#/$defs/id"
+       },
+       "name": {
+        "type": "string",
+        "minLength": 1
+       },
+       "name_it": {
+        "type": "string",
+        "minLength": 1
+       },
+       "text": {
+        "type": "string"
+       },
+       "text_it": {
+        "type": "string"
+       }
+      },
+      "additionalProperties": false
+     }
+    },
+    "trouble": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "required": [
+       "id",
+       "name",
+       "choice"
+      ],
+      "properties": {
+       "id": {
+        "$ref": "#/$defs/id"
+       },
+       "name": {
+        "type": "string",
+        "minLength": 1
+       },
+       "name_it": {
+        "type": "string",
+        "minLength": 1
+       },
+       "text": {
+        "type": "string"
+       },
+       "text_it": {
+        "type": "string"
+       },
+       "faction": {
+        "enum": [
+         "none",
+         "any",
+         "neutral",
+         "enemy",
+         "negative",
+         "ally"
+        ]
+       },
+       "none": {
+        "enum": [
+         "avoid",
+         "keep"
+        ]
+       },
+       "choice": {
+        "type": "array",
+        "items": {
+         "type": "object",
+         "required": [
+          "label"
+         ],
+         "properties": {
+          "id": {
+           "$ref": "#/$defs/id"
+          },
+          "label": {
+           "type": "string",
+           "minLength": 1
+          },
+          "label_it": {
+           "type": "string",
+           "minLength": 1
+          },
+          "text": {
+           "type": "string"
+          },
+          "text_it": {
+           "type": "string"
+          },
+          "default": {
+           "type": "boolean"
+          },
+          "effects": {
+           "$ref": "#/$defs/crew_effects"
+          },
+          "fortune": {
+           "type": "integer",
+           "minimum": 0,
+           "maximum": 6
+          },
+          "poor": {
+           "$ref": "#/$defs/crew_effects"
+          },
+          "partial": {
+           "$ref": "#/$defs/crew_effects"
+          },
+          "full": {
+           "$ref": "#/$defs/crew_effects"
+          },
+          "critical": {
+           "$ref": "#/$defs/crew_effects"
+          }
+         },
+         "additionalProperties": false
+        }
+       }
+      },
+      "additionalProperties": false
+     }
+    },
+    "entanglement": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "required": [
+       "heat",
+       "roll",
+       "options"
+      ],
+      "properties": {
+       "heat": {
+        "type": "array",
+        "items": {
+         "type": "integer",
+         "minimum": 0
+        },
+        "minItems": 2,
+        "maxItems": 2
+       },
+       "roll": {
+        "type": "array",
+        "items": {
+         "type": "integer",
+         "minimum": 0
+        },
+        "minItems": 2,
+        "maxItems": 2
+       },
+       "options": {
+        "type": "array",
+        "items": {
+         "$ref": "#/$defs/id"
+        },
+        "minItems": 1,
+        "maxItems": 2
+       }
+      },
+      "additionalProperties": false
+     }
+    },
+    "faction": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "required": [
+       "id",
+       "name"
+      ],
+      "properties": {
+       "id": {
+        "$ref": "#/$defs/id"
+       },
+       "name": {
+        "type": "string",
+        "minLength": 1
+       },
+       "name_it": {
+        "type": "string",
+        "minLength": 1
+       },
+       "text": {
+        "type": "string"
+       },
+       "text_it": {
+        "type": "string"
+       },
+       "tier": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 6
+       },
+       "hold": {
+        "enum": [
+         0,
+         1
+        ]
+       },
+       "status": {
+        "type": "integer",
+        "minimum": -3,
+        "maximum": 3
+       },
+       "clock": {
+        "type": "object",
+        "properties": {
+         "name": {
+          "type": "string"
+         },
+         "name_it": {
+          "type": "string"
+         },
+         "size": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 64
+         },
+         "ticks": {
+          "type": "integer",
+          "minimum": 0
+         },
+         "kind": {
+          "enum": [
+           "raid",
+           "claim",
+           "grow",
+           "other"
+          ]
+         }
+        },
+        "additionalProperties": false
+       }
+      },
+      "additionalProperties": false
+     }
+    },
+    "attack": {
+     "type": "object",
+     "properties": {
+      "tier": {
+       "type": "number"
+      },
+      "secure": {
+       "type": "number"
+      },
+      "quarters": {
+       "type": "number"
+      },
+      "hidden": {
+       "type": "number"
+      },
+      "gang": {
+       "type": "number"
+      },
+      "scale": {
+       "type": "number"
+      },
+      "weak": {
+       "type": "number"
+      }
+     },
+     "additionalProperties": false
+    },
+    "district": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "required": [
+       "id",
+       "name"
+      ],
+      "properties": {
+       "id": {
+        "$ref": "#/$defs/id"
+       },
+       "name": {
+        "type": "string",
+        "minLength": 1
+       },
+       "name_it": {
+        "type": "string",
+        "minLength": 1
+       },
+       "text": {
+        "type": "string"
+       },
+       "text_it": {
+        "type": "string"
+       }
+      },
+      "additionalProperties": false
+     }
+    }
+   },
+   "additionalProperties": false
+  },
+  "facility_crew": {
+   "type": "object",
+   "description": "a lair room's part in a crew: its vault's coin by size, its defence dice by size, quarters, a hidden way in, a training room, the claim it houses, dice for activities",
+   "properties": {
+    "vault": {
+     "type": "array",
+     "items": {
+      "type": "integer",
+      "minimum": 0
+     }
+    },
+    "secure": {
+     "type": "array",
+     "items": {
+      "type": "integer",
+      "minimum": 0
+     }
+    },
+    "quarters": {
+     "type": "integer",
+     "minimum": 0
+    },
+    "hidden": {
+     "type": "integer",
+     "minimum": 0
+    },
+    "train": {
+     "enum": [
+      "insight",
+      "prowess",
+      "resolve",
+      "playbook"
+     ]
+    },
+    "claim": {
+     "$ref": "#/$defs/id"
+    },
+    "dice": {
+     "type": "object",
+     "additionalProperties": {
+      "type": "integer"
      }
     }
    },

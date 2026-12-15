@@ -20,6 +20,7 @@ import {
   ensureIds, duplicateFacility, toPackage, fromPackage, checkModel, rulesFile, readRulesFile, trialRun, SUGGESTED_VERBS, NOTICE, DEFAULTS,
 } from './book.js';
 import { packageHash, loadPackages, compileRules, RulesError } from './package.js';
+import { crewWords, crewSection, crewFacilityFields, CREW_ADD, blankCrew, blankFacilityCrew } from './crewedit.js';
 import { apply, facDef, turnDays, CommandError } from './engine.js';
 import { lineText } from './text.js';
 import { getLang, setLang, LANGS } from './i18n.js';
@@ -134,6 +135,8 @@ const W = {
   },
 };
 
+crewWords(W);
+
 function T(key, vars) {
   let v = W[getLang()] || W.en;
   let e = W.en;
@@ -151,6 +154,8 @@ const FURNISH_SETS = () => [['', T('furnishAuto')], ...Object.entries(SETS || {}
 const ROOM_KINDS = () => [['', T('roomsAny')], ['room', T('roomsRoom')], ['cellar', T('roomsCellar')], ['tower', T('roomsTower')], ['yard', T('roomsYard')]];
 
 const SECTIONS = ['settings', 'categories', 'sizes', 'levels', 'orders', 'goods', 'facilities', 'events', 'attacks', 'try', 'share', 'advanced'];
+/** The steps of a model: a crew's lair has one more, the crew (js/crewedit.js). */
+const sectionsOf = (m) => (m.crew ? [...SECTIONS.slice(0, SECTIONS.indexOf('try')), 'crew', ...SECTIONS.slice(SECTIONS.indexOf('try'))] : SECTIONS);
 
 // ---------------------------------------------------------------------------------------------
 // The editor
@@ -337,7 +342,7 @@ class Editor {
 
   listOf(path) { return this.get(path); }
   act_add({ path, what }) {
-    const make = { category: blankCategory, size: blankSize, level: () => blankLevel(Math.max(0, ...this.model.levels.map((l) => Number(l.level) || 0)) + 1), kind: blankKind, good: blankGood, order: () => blankOrder(this.model.orderKinds[0]?.id || ''), outcome: blankOutcome, table: blankTable, defender: blankDefender, modifier: () => ({ facility: '', dice: -1, each: false }), raider: () => ({ creature: 'srd.bandit', count: '1d4' }), give: () => ({ good: '', amount: '1' }), defgive: () => ({ defender: this.model.defenders[0]?.id || '', amount: '1' }) }[what];
+    const make = { ...CREW_ADD, category: blankCategory, size: blankSize, level: () => blankLevel(Math.max(0, ...this.model.levels.map((l) => Number(l.level) || 0)) + 1), kind: blankKind, good: blankGood, order: () => blankOrder(this.model.orderKinds[0]?.id || ''), outcome: blankOutcome, table: blankTable, defender: blankDefender, modifier: () => ({ facility: '', dice: -1, each: false }), raider: () => ({ creature: 'srd.bandit', count: '1d4' }), give: () => ({ good: '', amount: '1' }), defgive: () => ({ defender: this.model.defenders[0]?.id || '', amount: '1' }) }[what];
     const list = this.listOf(path);
     if (what === 'row') {
       const last = list[list.length - 1];
@@ -348,6 +353,30 @@ class Editor {
     setTimeout(() => { const items = this.el.querySelectorAll(`[data-list="${path}"] > .ed-item`); items[items.length - 1]?.querySelector('input,select')?.focus(); }, 0);
   }
   act_remove({ path, i }) { this.listOf(path).splice(Number(i), 1); this.changed(); }
+  // A crew's lair (js/crewedit.js): make one, drop it, a faction's clock, a room's crew part.
+  act_makeCrew() {
+    this.model.crew = blankCrew();
+    this.model.attack = { ...this.model.attack, method: 'fitd', name: this.model.attack.name || 'A rival’s raid' };
+    this.model.meta.attribution = 'This work is based on Blades in the Dark (found at http://www.bladesinthedark.com/), product of One Seven Design, developed and authored by John Harper, and licensed for our use under the Creative Commons Attribution 3.0 Unported license (http://creativecommons.org/licenses/by/3.0/).';
+    this.model.settings.room_cost = 0;
+    this.model.settings.room_days = 0;
+    this.changed();
+  }
+  act_dropCrew() {
+    if (!confirm(getLang() === 'it' ? 'Togliere la banda da queste regole?' : 'Take the crew out of these rules?')) return;
+    this.model.crew = null;
+    if (this.model.attack.method === 'fitd') this.model.attack.method = 'none';
+    delete this.model.meta.attribution;
+    this.section = 'settings';
+    this.changed();
+  }
+  act_crewClock({ i }) {
+    const f = this.model.crew.factions[Number(i)];
+    f.clock = f.clock ? null : { name: '', name_it: '', size: 8, kind: 'raid' };
+    this.changed();
+  }
+  act_facilityCrew({ path }) { this.set(`${path}.crew`, blankFacilityCrew()); this.changed(); }
+  sec_crew() { return crewSection(this); }
   act_move({ path, i, dir }) {
     const list = this.listOf(path);
     const a = Number(i);
@@ -491,7 +520,9 @@ class Editor {
   // ---- rendering
 
   render() {
+    if (!sectionsOf(this.model).includes(this.section)) this.section = 'settings';
     const sec = this.section;
+    const SECTIONS = sectionsOf(this.model);
     const i = SECTIONS.indexOf(sec);
     // Each section's help is open the first time, until "?" closes it.
     if (this.helpOpen[sec] === undefined) this.helpOpen[sec] = true;
@@ -534,8 +565,9 @@ class Editor {
     const filled = {
       settings: !!this.model.meta.name, categories: this.model.categories.length > 0, sizes: this.model.sizes.length > 0, levels: this.model.levels.length > 0, orders: this.model.orderKinds.length > 0,
       goods: this.model.goods.length > 0, facilities: this.model.facilities.length > 0, events: this.model.tables.length > 0, attacks: this.model.attack.method !== 'none', try: !!this.trial?.lines, share: false, advanced: false,
+      crew: !!this.model.crew,
     };
-    nav.innerHTML = SECTIONS.map((s, i) => {
+    nav.innerHTML = sectionsOf(this.model).map((s, i) => {
       const n = this.errors().filter((p) => p.section === s).length;
       return `<button data-step="${s}" data-safe="1" class="${s === this.section ? 'on' : ''} ${filled[s] ? 'filled' : ''}" ${s === this.section ? 'aria-current="step"' : ''}><span class="n">${filled[s] && !n ? '✓' : i + 1}</span>${esc(T(`steps.${s}`))}${s === 'facilities' && this.model.facilities.length ? ` <small>(${this.model.facilities.length})</small>` : ''}${n ? ` <i class="ed-bad">${n}</i>` : ''}</button>`;
     }).join('');
@@ -626,8 +658,8 @@ class Editor {
     const unit = this.model.settings.space_unit;
     return `${this.pasteOffer('sizes')}<div class="ed-list" data-list="sizes">${list.map((z, i) => `<div class="ed-item ed-card">
       <div class="ed-row">${this.input(`sizes.${i}.name`, { label: T('name') })}${this.input(`sizes.${i}.name_it`, { label: T('nameIt') })}${this.input(`sizes.${i}.space`, { label: `${T('space')}${unit ? ` (${unit})` : ''}`, type: 'number', cls: 'short', attrs: 'min="0"' })}${this.itemTools('sizes', i, list.length)}</div>
-      <div class="ed-row"><span class="ed-k">${esc(T('build'))}</span>${this.input(`sizes.${i}.build.coin`, { label: T('coin'), type: 'number', cls: 'short', attrs: 'min="0"' })}${this.input(`sizes.${i}.build.days`, { label: T('days'), type: 'number', cls: 'short', attrs: 'min="0"' })}
-      ${i ? `<span class="ed-k">${esc(T('enlarge'))}</span>${this.input(`sizes.${i}.enlarge.coin`, { label: T('coin'), type: 'number', cls: 'short', attrs: 'min="0"' })}${this.input(`sizes.${i}.enlarge.days`, { label: T('days'), type: 'number', cls: 'short', attrs: 'min="0"' })}` : ''}</div>
+      <div class="ed-row"><span class="ed-k">${esc(T('build'))}</span>${this.input(`sizes.${i}.build.coin`, { label: T('coin'), type: 'number', cls: 'short', attrs: 'min="0"' })}${this.model.crew ? this.input(`sizes.${i}.build.boxes`, { label: getLang() === 'it' ? 'Caselle di miglioria' : 'Upgrade boxes', type: 'number', cls: 'short', attrs: 'min="0"' }) : ''}${this.input(`sizes.${i}.build.days`, { label: T('days'), type: 'number', cls: 'short', attrs: 'min="0"' })}
+      ${i ? `<span class="ed-k">${esc(T('enlarge'))}</span>${this.input(`sizes.${i}.enlarge.coin`, { label: T('coin'), type: 'number', cls: 'short', attrs: 'min="0"' })}${this.model.crew ? this.input(`sizes.${i}.enlarge.boxes`, { label: getLang() === 'it' ? 'Caselle di miglioria' : 'Upgrade boxes', type: 'number', cls: 'short', attrs: 'min="0"' }) : ''}${this.input(`sizes.${i}.enlarge.days`, { label: T('days'), type: 'number', cls: 'short', attrs: 'min="0"' })}` : ''}</div>
     </div>`).join('') || `<p class="small">${esc(T('empty'))}</p>`}</div>${this.addButton('sizes', 'size', T('newSize'))}`;
   }
 
@@ -711,6 +743,7 @@ class Editor {
         ${this.select(`${P}.rooms`, ROOM_KINDS(), { label: T('roomKind') })}
       </div>
       <label class="ed-f wide"><span>${esc(T('notes'))}</span><textarea data-path="${P}.notes" rows="2">${esc(f.notes)}</textarea></label>
+      ${crewFacilityFields(this, P)}
       <h4>${esc(T('orders'))}</h4>
       <div class="ed-orders" data-list="${P}.orders">${orders || `<p class="small">${esc(T('empty'))}</p>`}</div>
       ${this.addButton(`${P}.orders`, 'order', T('newOrder'))}
@@ -754,7 +787,7 @@ class Editor {
     const A = m.attack;
     const creatures = this.creatures.map((c) => [`srd.${c.id.split('.').pop()}`, `${c.name} (CR ${c.cr})`]);
     const defs = `<h4>${esc(T('defenders'))}</h4><div class="ed-list" data-list="defenders">${m.defenders.map((d, i) => `<div class="ed-item ed-row">${this.input(`defenders.${i}.name`, { label: T('name') })}${this.select(`defenders.${i}.creature`, creatures, { label: T('creature') })}${this.input(`defenders.${i}.hire`, { label: T('hire'), type: 'number', cls: 'short', attrs: 'min="0"' })}${this.itemTools('defenders', i, m.defenders.length)}</div>`).join('') || `<p class="small">${esc(T('empty'))}</p>`}</div>${this.addButton('defenders', 'defender', T('newDefender'))}`;
-    const method = `<h4>${esc(T('method'))}</h4><div class="ed-checks col">${[['none', T('methodNone')], ['sum', T('methodSum')], ['dice', T('methodDice')]].map(([v, l]) => `<label class="ed-c"><input type="radio" name="edMethod" data-path="attack.method" value="${v}" ${A.method === v ? 'checked' : ''}> ${esc(l)}</label>`).join('')}</div>`;
+    const method = `<h4>${esc(T('method'))}</h4><div class="ed-checks col">${[['none', T('methodNone')], ['sum', T('methodSum')], ['dice', T('methodDice')], ...(m.crew ? [['fitd', getLang() === 'it' ? 'L’incursione di una rivale: due tiri di fortuna a confronto (Rango, scala, difese del covo)' : 'A rival’s raid: two fortune rolls compared (Tier, scale, the lair’s defences)']] : [])].map(([v, l]) => `<label class="ed-c"><input type="radio" name="edMethod" data-path="attack.method" value="${v}" ${A.method === v ? 'checked' : ''}> ${esc(l)}</label>`).join('')}</div>`;
     let body = '';
     if (A.method !== 'none') body += `<div class="ed-row">${this.input('attack.name', { label: T('attackName') })}${this.input('attack.name_it', { label: T('nameIt') })}</div>`;
     if (A.method === 'dice') {

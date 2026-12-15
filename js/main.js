@@ -2,7 +2,9 @@
 // facilities, time, log, party), the facility card, the dialogs, saving, printing and online
 // play. The rules and the engine (js/package.js, js/engine.js) never touch the page.
 import { Views, placePoint } from './views.js';
-import { readShipped, loadPackages, compileRules, RulesError, togglesOf, packageId, packageHash } from './package.js';
+import { readShipped, readAlternatives, loadPackages, compileRules, RulesError, togglesOf, packageId, packageHash } from './package.js';
+import * as CrewUI from './crewui.js';
+import { crewLedgerLabel as CrewTextLabel } from './crewtext.js';
 import {
   createBastion, apply, CommandError, DM, landPreview, facDef, areaOf, staffAt, staffRoom, canBuild, enlargeSpots, defenseOf, housing,
   recruitable, seasonOf, turnDays, tileCost, digCost, facilityAt, gateOf, storageCap, mapAt, creatureOf, threatOf, fingerprint,
@@ -46,6 +48,7 @@ const SERVER = params.get('server') || 'wss://lilienstern.fantasymaps.org/rt';
 const views = new Views($('cAbove'), $('cBelow'));
 let SCHEMA = null;
 let SHIPPED = [];
+let ALT = []; // rules shipped as alternatives to OpenBastion's own (rules/forged): [{ dir, files, origin: 'shipped' }]
 let CUSTOM = []; // imported packages: [{ dir, files, room? }] (room: the DM's rules, sent to this player's room: read-only)
 let LIB = null; // the group's rules library (IndexedDB, js/library.js), if this browser has one
 let SET = null;
@@ -66,8 +69,12 @@ let room = null;
 
 const readText = async (p) => { const r = await fetch(p); if (!r.ok) throw new Error(`${p}: ${r.status}`); return r.text(); };
 
+/** A shipped alternative's name, from its manifest. */
+const altName = (a) => { try { const m = compileRules(makeSet([a]), {}).packages.find((p) => p.id === packageId(a)); return tr(m) || packageId(a); } catch { return packageId(a); } };
+/** A shipped alternative's package, if `p` is one (same id and files). */
+const altOf = (p) => ALT.find((a) => packageId(a) === packageId(p) && packageHash(a) === packageHash(p)) || null;
 function makeSet(custom) {
-  return loadPackages([...SHIPPED, ...custom.map((p) => ({ ...p, origin: 'imported' }))], SCHEMA);
+  return loadPackages([...SHIPPED, ...custom.map((p) => ({ ...p, origin: altOf(p) ? 'shipped' : 'imported' }))], SCHEMA);
 }
 const L = (en, it) => (getLang() === 'it' ? it : en);
 /** The group's own (private) package the bastion runs, if any. */
@@ -129,16 +136,21 @@ let lastTurns = 0;
 function changed({ cmd, lines } = {}) {
   save();
   syncViews();
+  // A crew's rolls and news, as they happen.
+  if (ctx().crew && lines?.length) for (const x of CrewUI.crewToasts([...lines, ...(cmd?.op === 'advance' ? state.log[state.log.length - 1]?.lines || [] : [])], state, ctx()).slice(-1)) toast(x.text, x.bad ? 'bad' : '', 5000);
   if (cmd?.op === 'advance' || state.log.length !== lastTurns) {
     const fresh = state.log.slice(lastTurns);
     lastTurns = state.log.length;
     for (const e of fresh) {
       const attack = e.lines.find((l) => l.t === 'attack');
+      const raid = e.lines.find((l) => l.t === 'crewAttack');
+      if (raid && cmd?.op === 'advance') toast(lineText(raid, state, ctx()), ['breached', 'sacked'].includes(raid.outcome) ? 'bad' : '', 8000);
       const ev = e.lines.find((l) => l.t === 'event');
       if (attack) toast(`${tr(attack, 'label')}: ${tr(attack, 'outcomeLabel')}`, attack.ratio >= 1 ? '' : 'bad', 6000);
       else if (ev) toast(tr(ev, 'label'), '', 5000);
     }
-    if (fresh.length && cmd?.op === 'advance') { ui.tab = 'log'; }
+    // (A crew's lair stays on the Crew tab: the next step is there.)
+    if (fresh.length && cmd?.op === 'advance' && !ctx().crew) { ui.tab = 'log'; }
   }
   refreshSpots();
   render();
@@ -170,7 +182,7 @@ function renderBar() {
   const c = ctx();
   const td = turnDays(state, c);
   $('bName').textContent = state.name;
-  $('bWhen').textContent = `${t('day', { n: state.day })} · ${t('turn', { n: state.turn + 1 })} · ${t(`season_${seasonOf(state, c)}`)} · ${t('nextTurn', { n: (Math.floor(state.day / td) + 1) * td })}`;
+  $('bWhen').textContent = c.crew ? CrewUI.crewWhen(state) : `${t('day', { n: state.day })} · ${t('turn', { n: state.turn + 1 })} · ${t(`season_${seasonOf(state, c)}`)} · ${t('nextTurn', { n: (Math.floor(state.day / td) + 1) * td })}`;
 }
 
 const CHIPS = [
@@ -180,6 +192,7 @@ function renderStores() {
   const c = ctx();
   const chip = (label, value, title, cls = '') => `<button class="chip ${cls}" title="${esc(title)}" data-tip="${esc(title)}"><span class="lbl">${esc(label)}</span><b>${esc(value)}</b></button>`;
   const out = [];
+  if (c.crew) { $('stores').innerHTML = CrewUI.crewChips(state, c); return; }
   if (c.sys) {
     // A bastion system's stores: coin, then the book's goods.
     const goods = Object.values(c.cat.resources).filter((r) => r.scope === 'global' && r.id.startsWith('Book.'));
@@ -222,6 +235,7 @@ function renderViewSwitch() {
 
 // The step guide: where a new bastion is, and the one thing to do next.
 function steps() {
+  if (ctx().crew && isBuilding()) return CrewUI.crewSteps(state, ctx(), { rooms: () => { showSite('plan'); ui.tab = 'build'; }, crew: () => { ui.tab = 'time'; } });
   if (isBuilding()) return buildingSteps();
   if (ctx().sys) {
     // A bastion system: land to build on, a facility from the book, an order, a turn.
@@ -248,6 +262,15 @@ function steps() {
 function advice() {
   const c = ctx();
   const out = [];
+  if (c.crew) {
+    if (state.crew.pending.length) out.push(L('Something waits for an answer (Crew tab).', 'Qualcosa attende una risposta (scheda Banda).'));
+    if (state.crew.phase === 'downtime') out.push(L('Downtime: each scoundrel picks their activities (Crew tab); then the Dungeon Master ends it.', 'Pausa: ogni canaglia sceglie le sue attività (scheda Banda); poi il Master la chiude.'));
+    else out.push(L('Play a score at the table; afterwards, the Crew tab: “A score happened”.', 'Giocate un colpo al tavolo; dopo, scheda Banda: “C’è stato un colpo”.'));
+    if ((state.stores['Crew.Upgrade'] || 0) >= 1) out.push(L('Upgrade boxes to spend: a lair room (draw it, give it a use) or the Crew tab.', 'Caselle di miglioria da spendere: una stanza del covo (disegnala, dalle un uso) o la scheda Banda.'));
+    const damaged = Object.values(state.facilities).filter((f) => f.status === 'damaged');
+    if (damaged.length) out.push(L(`The ${facName(c, damaged[0].type)} is damaged: repair it (1 coin).`, `${facName(c, damaged[0].type)} è danneggiata: riparala (1 moneta).`));
+    return out;
+  }
   if (c.sys) {
     const idle = Object.values(state.facilities).filter((f) => f.status === 'ready' && Object.keys(facDef(c, f).orders).length && !f.order);
     if (idle.length) out.push(L(`The ${facName(c, idle[0].type)} has no order.`, `${facName(c, idle[0].type)} non ha un ordine.`));
@@ -268,6 +291,7 @@ function advice() {
   return out;
 }
 
+const goalText = () => (ctx().crew ? L('Goal: grow your crew from Tier 0 between scores, keep the heat off it, and keep your scoundrels out of prison and in one piece.', 'Obiettivo: fate crescere la banda dal Rango 0 tra un colpo e l’altro, tenetele lontano il calore, e tenete le canaglie fuori di prigione e tutte intere.') : t('goal'));
 function renderGuide() {
   const g = $('guide');
   if (!ui.guide) { g.innerHTML = `<button class="guide-min" id="bGuideShow">${esc(t('guideShow'))}</button>`; $('bGuideShow').onclick = () => { ui.guide = true; store.set('openbastion.guide', 'on'); render(); }; return; }
@@ -277,9 +301,9 @@ function renderGuide() {
     ? `<div class="g-phase">${esc(t(`phase${next.phase}`))}</div><p>${esc(t(`phase${next.phase}Text`))}</p>
        <ol class="g-steps">${list.map((s) => `<li class="${s.done ? 'done' : s === next ? 'now' : ''}">${s.done ? '✓ ' : ''}${esc(t(`steps.${s.id}`))}</li>`).join('')}</ol>
        <button class="go" id="bGuideGo">${esc(t('steps.' + next.id))} →</button>`
-    : `<div class="g-phase">${esc(t('phase6'))}</div><ul class="g-advice">${advice().map((a) => `<li>${esc(a)}</li>`).join('')}</ul>`;
+    : `<div class="g-phase">${esc(ctx().crew ? L('Run your crew', 'Guidate la banda') : t('phase6'))}</div><ul class="g-advice">${advice().map((a) => `<li>${esc(a)}</li>`).join('')}</ul>`;
   if (isBuilding() && next) {
-    g.innerHTML = `<div class="g-goal">${esc(t('goal'))}</div><div class="g-head"><span>${esc(t('guide'))}</span></div><button class="mini g-hide" id="bGuideHide" aria-label="${esc(t('guideHide'))}" title="${esc(t('guideHide'))}">–</button>
+    g.innerHTML = `<div class="g-goal">${esc(goalText())}</div><div class="g-head"><span>${esc(t('guide'))}</span></div><button class="mini g-hide" id="bGuideHide" aria-label="${esc(t('guideHide'))}" title="${esc(t('guideHide'))}">–</button>
       <div class="g-phase">${esc(next.title)}</div><p>${esc(next.text)}</p>
       <ol class="g-steps">${list.map((s) => `<li class="${s.done ? 'done' : s === next ? 'now' : ''}">${s.done ? '✓ ' : ''}${esc(s.label)}</li>`).join('')}</ol>
       <button class="go" id="bGuideGo">${esc(next.label)} →</button>`;
@@ -287,14 +311,17 @@ function renderGuide() {
     $('bGuideGo').onclick = () => { next.go(); render(); };
     return;
   }
-  g.innerHTML = `<div class="g-goal">${esc(t('goal'))}</div><div class="g-head"><span>${esc(t('guide'))}</span></div><button class="mini g-hide" id="bGuideHide" aria-label="${esc(t('guideHide'))}" title="${esc(t('guideHide'))}">–</button>${body}`;
+  g.innerHTML = `<div class="g-goal">${esc(goalText())}</div><div class="g-head"><span>${esc(t('guide'))}</span></div><button class="mini g-hide" id="bGuideHide" aria-label="${esc(t('guideHide'))}" title="${esc(t('guideHide'))}">–</button>${body}`;
   $('bGuideHide').onclick = () => { ui.guide = false; store.set('openbastion.guide', 'off'); render(); };
   if (next) $('bGuideGo').onclick = () => { next.go(); render(); };
 }
 
 const TABS = [['build', 'tabBuild', '⚒'], ['facilities', 'tabFacilities', '⌂'], ['time', 'tabTime', '⏳'], ['log', 'tabLog', '☰'], ['party', 'tabParty', '⚑']];
 function renderTabs() {
-  $('tabs').innerHTML = TABS.map(([id, key, icon]) => `<button role="tab" class="tab ${ui.tab === id ? 'on' : ''}" data-tab="${id}" aria-selected="${ui.tab === id}"><span class="ti">${icon}</span><span>${esc(t(key))}</span>${id === 'time' && state.pending.length ? `<i class="badge">${state.pending.length}</i>` : ''}</button>`).join('');
+  // A crew's lair: the Time tab is the Crew tab (scores and downtime).
+  const crew = !!ctx().crew;
+  const waiting = state.pending.length + (crew ? state.crew.pending.length : 0);
+  $('tabs').innerHTML = TABS.map(([id, key, icon]) => `<button role="tab" class="tab ${ui.tab === id ? 'on' : ''}" data-tab="${id}" aria-selected="${ui.tab === id}"><span class="ti">${crew && id === 'time' ? '⚔' : icon}</span><span>${esc(crew && id === 'time' ? L('Crew', 'Banda') : t(key))}</span>${id === 'time' && waiting ? `<i class="badge">${waiting}</i>` : ''}</button>`).join('');
 }
 
 function renderPanel() {
@@ -417,6 +444,7 @@ function panelFacilities() {
     return `<div class="stock"><b>${esc(tr(r))}</b> ${num(v)} ${esc(r.unit === 'gp' ? t('gp') : '')}${can.length ? `<select data-take="${r.id}"><option value="">${getLang() === 'it' ? 'Prendi…' : 'Take…'}</option>${can.map((i) => `<option value="${i.id}">${esc(tr(i))} (${num(i.price)} ${t('gp')})</option>`).join('')}</select>` : ''}</div>`;
   }).join('');
   const loose = Object.values(state.staff).filter((s) => !s.at);
+  if (c.crew) return `<p class="small legend">${esc(L('Your lair’s rooms. Tap one to open it; draw more on the plan (Build tab). Cohorts, upgrades and claims are in the Crew tab.', 'Le stanze del covo. Toccane una per aprirla; disegnane altre sulla pianta (scheda Costruisci). Coorti, migliorie e rivendicazioni sono nella scheda Banda.'))}</p><div class="list">${facs.map(facLine).join('')}</div>`;
   return `<p class="small legend">${esc(t('legend'))}</p><div class="list">${facs.map(facLine).join('')}</div>
     ${loose.length ? `<p class="warn">${loose.length} ${getLang() === 'it' ? 'salariati senza posto: aprilo da una struttura con spazio.' : 'hirelings without a post: give them one from a facility with room.'}</p>` : ''}
     <h3>${esc(t('defenders'))} <small>${c.sys ? `${Object.keys(state.defenders).length}` : `${esc(t('housing', { n: Object.keys(state.defenders).length, m: housing(state, c) }))} · ${esc(t('recruits'))} ${num(state.stores['Bastion.Recruits'] || 0, 0)}`}</small></h3>
@@ -431,6 +459,7 @@ function panelFacilities() {
 
 function panelTime() {
   const c = ctx();
+  if (c.crew) return CrewUI.crewPanel(state, c, { dm: isDM(), me: me() });
   const td = turnDays(state, c);
   const left = td - (state.day % td);
   const def = defenseOf(state, c);
@@ -482,13 +511,14 @@ function bookTimeTools(c, dm) {
 function panelLog() {
   const c = ctx();
   if (!state.log.length && !(state.journal || []).length) return `<p>${esc(t('noLog'))}</p>`;
-  const now = (state.journal || []).length ? `<div class="turn-entry now"><h4>${getLang() === 'it' ? 'Questo turno finora' : 'This turn so far'}</h4><ul>${state.journal.map((l) => `<li>${esc(lineText(l, state, c))}</li>`).join('')}</ul></div>` : '';
+  const now = (state.journal || []).length ? `<div class="turn-entry now"><h4>${c.crew ? L('Since the last downtime ended', 'Dalla fine dell’ultima pausa') : getLang() === 'it' ? 'Questo turno finora' : 'This turn so far'}</h4><ul>${state.journal.map((l) => `<li>${esc(lineText(l, state, c))}</li>`).join('')}</ul></div>` : '';
   const entries = state.log.slice().reverse().map((e) => {
     const deltas = Object.entries(e.stores || {}).filter(([k, v]) => Math.abs(v) >= 0.05 && !k.includes('Switch'));
-    return `<div class="turn-entry"><h4>${esc(e.staged ? (getLang() === 'it' ? 'Organizzato dal Master' : 'Staged by the DM') : t('turnN', { n: e.turn + 1 }))} · ${esc(t('dayN', { n: e.day }))} · ${esc(t(`season_${e.season}`))}</h4>
+    const head = c.crew ? (e.staged ? L('Staged by the DM', 'Organizzato dal Master') : L(`Downtime ${e.turn + 1}`, `Pausa ${e.turn + 1}`)) : `${e.staged ? (getLang() === 'it' ? 'Organizzato dal Master' : 'Staged by the DM') : t('turnN', { n: e.turn + 1 })} · ${t('dayN', { n: e.day })} · ${t(`season_${e.season}`)}`;
+    return `<div class="turn-entry"><h4>${esc(head)}</h4>
       <ul>${e.lines.map((l) => `<li class="l-${l.t}">${esc(lineText(l, state, c))}</li>`).join('')}</ul>
       ${deltas.length ? `<p class="deltas">${deltas.map(([k, v]) => `<span class="${v < 0 ? 'neg' : 'pos'}">${esc(resName(c, k))} ${v > 0 ? '+' : ''}${num(v)}</span>`).join(' ')}</p>` : ''}
-      ${(e.actions || []).length ? `<details><summary>${esc(t('actions'))}</summary><ul>${e.actions.map((l) => `<li>${esc(lineText(l, state, c))}</li>`).join('')}</ul></details>` : ''}
+      ${(e.actions || []).length ? `<details ${c.crew ? 'open' : ''}><summary>${esc(c.crew ? L('The score and the downtime', 'Il colpo e la pausa') : t('actions'))}</summary><ul>${e.actions.map((l) => `<li>${esc(lineText(l, state, c))}</li>`).join('')}</ul></details>` : ''}
       ${Object.keys(e.ledger || {}).length ? `<details><summary>${esc(t('ledger'))}</summary><ul>${Object.entries(e.ledger).map(([rule, v]) => `<li>${esc(ruleLabel(rule))}: ${Object.entries(v).map(([r, n]) => `${esc(resName(c, r))} ${n > 0 ? '+' : ''}${num(n)}`).join(', ')}</li>`).join('')}</ul></details>` : ''}
     </div>`;
   }).join('');
@@ -497,6 +527,7 @@ function panelLog() {
 
 function ruleLabel(rule) {
   const c = ctx();
+  if (rule.startsWith('crew:')) return CrewTextLabel(rule, c);
   const r = c.gb.unitRules.find((x) => x.name === rule);
   if (!r) return rule;
   const u = c.gb.units[r.units[0]];
@@ -529,8 +560,8 @@ function panelParty() {
     <h3>${getLang() === 'it' ? 'Personaggi' : 'Characters'}</h3>
     <div class="chars">${chars.map((x) => `<div class="char"><b>${esc(x.name)}</b>${x.player ? ` <small>(${esc(x.player)})</small>` : ''}${c.sys ? ` <label class="lvl">${L('level', 'livello')} <input type="number" min="0" max="30" value="${levelOf(state, c, x.id)}" data-level="${x.id}" ${isDM() ? '' : 'disabled'} inputmode="numeric"></label>` : ''} <small>${Object.values(state.facilities).filter((f) => f.owner === x.id).map((f) => facName(c, f.type)).join(', ')}</small>${isDM() ? `<button data-unchar="${x.id}" aria-label="remove">✕</button>` : ''}</div>`).join('') || '<p class="small">—</p>'}</div>
     ${isDM() ? `<div class="advance"><input id="iChar" placeholder="${getLang() === 'it' ? 'Nome del personaggio' : 'Character name'}" maxlength="40"><button id="bAddChar">+</button></div>` : ''}
-    <h3>${getLang() === 'it' ? 'Versa oro nel tesoro' : 'Pay gold into the treasury'}</h3>
-    <div class="advance"><input id="iDeposit" type="number" min="1" value="100" inputmode="numeric"><button id="bDeposit">${esc(t('gp'))} →</button></div>
+    ${c.crew ? `<p class="small">${L('Each scoundrel’s stress, trauma, harm, coin and stash are in the Crew tab.', 'Stress, traumi, danni, monete e riserva di ogni canaglia sono nella scheda Banda.')}</p>` : `<h3>${getLang() === 'it' ? 'Versa oro nel tesoro' : 'Pay gold into the treasury'}</h3>
+    <div class="advance"><input id="iDeposit" type="number" min="1" value="100" inputmode="numeric"><button id="bDeposit">${esc(t('gp'))} →</button></div>`}
     ${tab ? '' : `<h3>${esc(t('party'))}: online</h3>${online}`}
     ${panelTabula()}`;
 }
@@ -702,6 +733,7 @@ function facilityCard(f) {
 function wirePanel() {
   const p = $('panel');
   if (isBuilding()) wireSitePanel(p);
+  if (ctx().crew && ui.tab === 'time') CrewUI.wireCrewPanel(p, { act, state: () => state, turnDays: () => turnDays(state, ctx()), openScore: openScoreDialog, openActivity: openActivityDialog });
   p.querySelectorAll('[data-lay]').forEach((b) => { b.onclick = () => { const k = JSON.parse(b.dataset.lay); for (const x of Object.keys(k)) if (k[x] === undefined || k[x] === null) delete k[x]; setMode('above', { t: 'lay', kind: k }); render(); }; });
   p.querySelectorAll('[data-dig]').forEach((b) => { b.onclick = () => { setMode('below', { t: 'dig', kind: b.dataset.dig }); render(); }; });
   p.querySelectorAll('[data-style]').forEach((b) => { b.onclick = () => { ui.style = b.dataset.style; if (ui.mode.below.t === 'dig') setMode('below', { ...ui.mode.below }); render(); }; });
@@ -743,7 +775,16 @@ function wireCard() {
   if ($('sBuildFor')) $('sBuildFor').onchange = (e) => { ui.buildFor = e.target.value || null; renderCard(); };
   const f = ui.card && facilityAt(state, ui.card);
   el.querySelectorAll('[data-bookorder]').forEach((b) => { b.onclick = () => { const o = b.dataset.bookorder; const sel = el.querySelector(`select[data-option="${o}"]`); act({ op: 'order', fid: f.id, order: o || null, ...(sel ? { option: sel.value } : {}) }); }; });
-  el.querySelectorAll('[data-bookenlarge]').forEach((b) => { b.onclick = () => (isBuilding() ? enlargeOnPlan(f) : act({ op: 'enlarge', fid: f.id })); });
+  el.querySelectorAll('[data-bookenlarge]').forEach((b) => {
+    b.onclick = () => {
+      if (!isBuilding()) { act({ op: 'enlarge', fid: f.id }); return; }
+      // A room that already holds the next size takes it as it is; else it is drawn bigger.
+      const r = roomOf(state, f.at[0]);
+      const next = nextSize(ctx(), f);
+      if (r && next && BP.areaOfRoom(r) >= squaresNeeded(ctx(), facDef(ctx(), f), next.id)) act({ op: 'enlarge', fid: f.id, rects: r.rects });
+      else enlargeOnPlan(f);
+    };
+  });
   el.querySelectorAll('[data-hire]').forEach((b) => { b.onclick = () => act({ op: 'hire', fid: f.id, role: b.dataset.hire }); });
   el.querySelectorAll('[data-assign]').forEach((b) => { b.onclick = () => act({ op: 'assign', sid: b.dataset.assign, fid: f.id }); });
   el.querySelectorAll('[data-dismiss]').forEach((b) => { b.onclick = () => act({ op: 'dismiss', sid: b.dataset.dismiss }); });
@@ -1079,8 +1120,9 @@ async function welcome() {
     ${saves.length ? `<div class="saves">${saves.slice(0, 4).map((s) => `<button data-continue="${esc(s.id)}">${esc(t('continueSaved', { name: s.name }))} <small>${esc(t('day', { n: s.day }))}</small></button>`).join('')}</div>` : ''}
     <h3>${esc(t('newBastion'))}</h3>
     <label>${esc(t('bastionName'))} <input id="wName" value="${esc(t('defaultName'))}" maxlength="60"></label>
-    <label>${esc(t('characters'))} <textarea id="wChars" rows="2" placeholder="Kara&#10;Odo"></textarea></label>
-    <label>${L('Rules', 'Regole')} <select id="wRules"><option value="">${L('OpenBastion’s original rules', 'Le regole originali di OpenBastion')}</option>${lib.map((e) => `<option value="${esc(e.id)}">${esc(e.name)} ${L('(your own, private)', '(vostre, private)')}</option>`).join('')}</select></label>
+    <label id="wCharsLabel">${esc(t('characters'))} <textarea id="wChars" rows="2" placeholder="Kara&#10;Odo"></textarea></label>
+    <label>${L('Rules', 'Regole')} <select id="wRules"><option value="">${L('OpenBastion’s original rules', 'Le regole originali di OpenBastion')}</option>${ALT.map((a) => `<option value="alt:${esc(packageId(a))}" ${params.get('rules') === packageId(a) ? 'selected' : ''}>${esc(altName(a))}</option>`).join('')}${lib.map((e) => `<option value="${esc(e.id)}">${esc(e.name)} ${L('(your own, private)', '(vostre, private)')}</option>`).join('')}</select></label>
+    <p class="small" id="wRulesWhy"></p>
     ${lib.length ? '' : `<p class="small">${L('Own the book? Type its bastion rules in for your group: menu › Rules › Your own rules.', 'Avete il manuale? Inserite le sue regole del bastione per il vostro gruppo: menu › Regole › Le vostre regole.')}</p>`}
     <fieldset class="presets site" id="wSite"><legend>${L('Where it stands', 'Dove sorge')}</legend>
       <label class="preset"><input type="radio" name="wSite" value="countryside" ${siteWanted() === 'building' ? '' : 'checked'}><span><b>${L('Countryside and cellars', 'Campagna e sotterranei')}</b><small>${L('Hex land round a keep above, rooms dug below.', 'Terre esagonali intorno a un mastio, stanze scavate sotto.')}</small></span></label>
@@ -1091,13 +1133,30 @@ async function welcome() {
   </div>`);
   $('modalBody').querySelectorAll('[data-continue]').forEach((b) => { b.onclick = () => { const s = loadStored(store.raw, b.dataset.continue); if (s) { closeModal(); useSaved(s); } }; });
   $('modalBody').querySelectorAll('[data-lang]').forEach((b) => { b.onclick = () => { setLang(b.dataset.lang); store.set('openbastion.lang', b.dataset.lang); welcome(); }; });
-  $('wRules').onchange = (e) => { $('wPresets').hidden = !!e.target.value; };
+  // The rules chosen: OpenBastion's (its presets), a shipped alternative (its own presets, and
+  // its site: Crew and Lair is one building), or the group's own.
+  const presetsOf = (v) => (v.startsWith('alt:') ? compileRules(makeSet([ALT.find((a) => `alt:${packageId(a)}` === v)]), {}).cat.presets : v ? [] : presets);
+  const showRules = () => {
+    const v = $('wRules').value;
+    const alt = v.startsWith('alt:') ? ALT.find((a) => `alt:${packageId(a)}` === v) : null;
+    const ps = presetsOf(v);
+    $('wPresets').hidden = !ps.length;
+    $('wPresets').innerHTML = `<legend>${esc(alt ? L('How to play', 'Come giocare') : t('preset'))}</legend>${ps.map((p, i) => `<label class="preset"><input type="radio" name="wPreset" value="${p.id}" ${p.id === 'keep' || (!i && !ps.some((x) => x.id === 'keep')) ? 'checked' : ''}><span><b>${esc(tr(p))}</b><small>${esc(tr(p, 'text'))}</small></span></label>`).join('')}`;
+    $('wRulesWhy').textContent = alt ? L('For a crew of scoundrels: after each score, enter the payoff and the heat, then everyone picks their downtime activities. Compatible with Blades in the Dark.', 'Per una banda di canaglie: dopo ogni colpo inserite bottino e calore, poi ognuno sceglie le sue attività di pausa. Compatibile con Blades in the Dark.') : v ? L('Your group’s own rules.', 'Le regole del vostro gruppo.') : L('A D&D party’s stronghold, run between adventures.', 'La roccaforte di un gruppo di D&D, gestita tra un’avventura e l’altra.');
+    $('wCharsLabel').firstChild.textContent = alt ? `${L('Scoundrels (one a line)', 'Canaglie (una per riga)')} ` : `${t('characters')} `;
+    if (alt) { const b = $('modalBody').querySelector('input[name=wSite][value=building]'); if (b) b.checked = true; if (!$('wName').dataset.typed) $('wName').value = L('The Lamp Room', 'La Stanza delle Lampade'); }
+  };
+  $('wName').oninput = () => { $('wName').dataset.typed = '1'; };
+  $('wRules').onchange = showRules;
+  showRules();
   $('wStart').onclick = async () => {
     const name = $('wName').value.trim() || t('defaultName');
     const chars = $('wChars').value.split('\n').map((x) => x.trim()).filter(Boolean).map((n) => ({ name: n }));
-    const own = $('wRules').value;
+    const choice = $('wRules').value;
+    const altPkg = choice.startsWith('alt:') ? ALT.find((a) => `alt:${packageId(a)}` === choice) : null;
+    const own = altPkg ? '' : choice;
     const preset = own ? 'standard' : $('modalBody').querySelector('input[name=wPreset]:checked')?.value || 'keep';
-    let rules = [];
+    let rules = altPkg ? [altPkg] : [];
     if (own) {
       const e = await LIB.get(own);
       rules = e.packages;
@@ -1107,6 +1166,34 @@ async function welcome() {
     closeModal();
     newBastion({ name, characters: chars, preset, rules, site });
   };
+}
+
+// ---- A crew's dialogs (js/crewui.js): a score, a downtime activity
+
+function openScoreDialog() {
+  modal(`<div id="crewScoreDlg">${CrewUI.scoreDialog(state, ctx())}</div>`);
+  const el = $('crewScoreDlg');
+  const upd = () => {
+    const cmd = CrewUI.scoreCommand(el);
+    $('scPay').hidden = cmd.outcome !== 'success';
+    $('scHeat').hidden = cmd.outcome === 'none';
+    $('scPreview').textContent = CrewUI.scorePreviewText(state, ctx(), cmd);
+  };
+  el.addEventListener('input', upd);
+  el.addEventListener('change', upd);
+  upd();
+  $('scCancel').onclick = () => closeModal();
+  $('scGo').onclick = async () => { const cmd = CrewUI.scoreCommand(el); closeModal(); if (await act(cmd)) { ui.tab = 'time'; render(); } };
+}
+
+function openActivityDialog(pcId) {
+  modal(`<div id="crewActDlg">${CrewUI.activityDialog(state, ctx(), pcId)}</div>`);
+  const el = $('crewActDlg');
+  const upd = () => CrewUI.activityShow(el, ctx());
+  el.querySelectorAll('input[name=acKind]').forEach((r) => { r.onchange = upd; });
+  upd();
+  $('acCancel').onclick = () => closeModal();
+  $('acGo').onclick = async () => { const cmd = CrewUI.activityCommand(el, ctx(), pcId); closeModal(); await act(cmd); };
 }
 
 function newBastion({ name, characters = [], preset = 'keep', seed = String(Math.floor(Math.random() * 1e9)), keep = true, rules = [], site = 'countryside', style = 'stone' }) {
@@ -1139,7 +1226,11 @@ function newBastion({ name, characters = [], preset = 'keep', seed = String(Math
  */
 async function useSaved({ state: s, packages }, extra = []) {
   const lib = LIB ? await LIB.packages().catch(() => []) : [];
-  const { packages: found, missing } = bindRules(s, [...extra, ...(packages || []), ...lib]);
+  const bound = bindRules(s, [...extra, ...(packages || []), ...lib]);
+  const { missing } = bound;
+  // Rules shipped as an alternative (rules/forged) come from the game, as OpenBastion's own do.
+  const alts = ALT.filter((a) => (s.rules?.packages || []).some((p) => p.origin === 'shipped' && p.id === packageId(a)));
+  const found = [...alts, ...bound.packages];
   if (missing.length) { askForRules({ state: s, packages }, missing); return false; }
   let set;
   try { set = makeSet(found); } catch (e) { askForRules({ state: s, packages }, rulesNeededOf(s), e.errors || [e.message]); return false; }
@@ -1294,7 +1385,7 @@ async function openRules() {
       ${room ? `<p><b>${L('This room’s rules', 'Le regole di questa stanza')}:</b> ${esc(c.packages.find((p) => p.room)?.name || '')} <small>${L('(from the Dungeon Master: read only)', '(dal Master: sola lettura)')}</small> <button id="rRoomView">${L('Read them', 'Leggile')}</button></p>` : ''}
       ${lib.length ? `<ul class="lib">${lib.map((e) => `<li><b>${esc(e.name)}</b> <small>${esc(new Date(e.updated).toLocaleString(getLang() === 'it' ? 'it-IT' : 'en-GB'))}${state.rules.packages.some((p) => p.hash === e.hash) ? L(' · in use', ' · in uso') : ''}</small>
         <span><button data-edit="${esc(e.id)}">${L('Edit', 'Modifica')}</button>${dm ? `<button data-use="${esc(e.id)}">${L('Use…', 'Usa…')}</button>` : ''}<button data-del="${esc(e.id)}" class="danger" aria-label="${L('Delete', 'Elimina')}">✕</button></span></li>`).join('')}</ul>` : `<p class="small">${L('No rules of your own yet.', 'Ancora nessuna regola vostra.')}</p>`}
-      <div class="row"><button class="primary" id="rNew">${L('Create new (blank)', 'Crea nuove (vuote)')}</button><button id="rExample">${L('Start from the invented example', 'Parti dall’esempio inventato')}</button><button id="rImportOwn">${L('Import a package file', 'Importa un file del pacchetto')}</button></div>
+      <div class="row"><button class="primary" id="rNew">${L('Create new (blank)', 'Crea nuove (vuote)')}</button><button id="rExample">${L('Start from the invented example', 'Parti dall’esempio inventato')}</button><button id="rForged" title="${esc(L('A crew and its lair: the Blades in the Dark SRD’s mechanics, for your own crew types, claims, factions and city', 'Una banda e il suo covo: le meccaniche dello SRD di Blades in the Dark, per i vostri tipi di banda, rivendicazioni, fazioni e città'))}">${L('Start from the Forged in the Dark template', 'Parti dal modello Forged in the Dark')}</button><button id="rImportOwn">${L('Import a package file', 'Importa un file del pacchetto')}</button></div>
       ${gone.length ? `<details><summary class="small">${L('Deleted (kept as backups)', 'Eliminate (tenute come copie)')}</summary><ul>${gone.map((g) => `<li>${esc(g.name)} <button data-undel="${g.key}">${L('Restore', 'Ripristina')}</button></li>`).join('')}</ul></details>` : ''}
       ${LIB ? '' : `<p class="warn">${L('This browser keeps no IndexedDB: export your rules to a file to keep them.', 'Questo browser non ha IndexedDB: esportate le regole in un file per conservarle.')}</p>`}
       <input type="file" id="fOwn" accept=".json,application/json" hidden>
@@ -1315,6 +1406,13 @@ async function openRules() {
       const m = fromPackage(files);
       m.meta.id = 'my-example-keep';
       editRules(null, m);
+    } catch (e) { toast(e.message, 'bad'); }
+  };
+  $('rForged').onclick = async () => {
+    try {
+      const files = {};
+      for (const f of ['package.toml', 'params.toml', 'book.toml', 'crew.toml', 'book.gbx']) files[f] = await readText(`rules/templates/forged/${f}`);
+      editRules(null, fromPackage(files));
     } catch (e) { toast(e.message, 'bad'); }
   };
   $('rImportOwn').onclick = () => $('fOwn').click();
@@ -2194,18 +2292,19 @@ function roomCard(room, f) {
     const ok = canBuild(state, c, d.id, BP.roomKey(room.id), owner);
     const fit = roomFit(state, c, d, room);
     return { d, ok, fit };
-  }).filter(Boolean).filter((x) => x.ok.ok || ['fit', 'requires', 'unique', 'level', 'count'].includes(x.ok.why));
+  }).filter(Boolean).filter((x) => x.ok.ok || ['fit', 'requires', 'unique', 'level', 'count', 'claim'].includes(x.ok.why));
   rows.sort((a, b) => (a.ok.ok ? 0 : 1) - (b.ok.ok ? 0 : 1) || (a.fit.short ? 1 : 0) - (b.fit.short ? 1 : 0));
   const shell = room.built ? 0 : n;
   const list = rows.map(({ d, ok, fit }) => {
     const cost = { ...d.build };
     if (shell) cost.Coin = (cost.Coin || 0) + roomCost(c, room.kind, shell);
-    const costText = Object.entries(cost).filter(([k, v]) => k !== 'days' && v).map(([k, v]) => `${num(v)} ${k === 'Coin' ? t('gp') : resName(c, k).toLowerCase()}`).join(', ') || L('free', 'gratis');
+    const costText = Object.entries(cost).filter(([k, v]) => k !== 'days' && v).map(([k, v]) => `${num(v)} ${k === 'Coin' ? (c.crew ? L('coin', 'monete') : t('gp')) : resName(c, k).toLowerCase()}`).join(', ') || L('free', 'gratis');
     const days = Math.max(c.toggles.buildtime ? d.build.days || 0 : 0, shell ? roomDays(c, room.kind, shell) : 0);
+    const claimWhy = ok.why === 'claim' ? L(`Needs the claim “${tr(c.crew?.claims.find((x) => x.id === ok.claim))}”: seize it on a score.`, `Richiede la rivendicazione “${tr(c.crew?.claims.find((x) => x.id === ok.claim))}”: prendetela con un colpo.`) : '';
     const short = c.toggles.costs ? Object.entries(cost).filter(([k, v]) => k !== 'days' && (state.stores[k] || 0) + 1e-9 < v).map(([k]) => resName(c, k)) : [];
     const fitText = fitMode(state, c) === 'off' ? '' : fit.short ? L(`needs ${fit.need} squares, this room has ${fit.have}`, `richiede ${fit.need} quadretti, questa stanza ne ha ${fit.have}`) : L(`needs ${fit.need} squares ✓`, `richiede ${fit.need} quadretti ✓`);
-    const why = ok.ok ? (fit.short ? L('Allowed with a warning: the DM lets small rooms pass.', 'Permesso con un avviso: il Master lascia passare le stanze piccole.') : '') : ok.why === 'fit' ? L(`Too small: ${fitText}. Make the room bigger (Select, then drag its edges).`, `Troppo piccola: ${fitText}. Ingrandisci la stanza (Seleziona, poi trascina i lati).`) : ok.why === 'level' ? L(`Needs level ${ok.need}.`, `Richiede il livello ${ok.need}.`) : ok.why === 'count' ? L(`At level ${ok.level} a character may have ${ok.may} of these.`, `Al livello ${ok.level} un personaggio può averne ${ok.may}.`) : t(`why_${ok.why}`, { what: ok.requires ? facName(c, ok.requires) : '' });
-    return `<div class="build-opt ${ok.ok ? '' : 'no'}"><div><b>${esc(tr(d))}</b> <small>${esc(costText)} · ${esc(t('days', { n: days }))}</small>
+    const why = ok.ok ? (fit.short ? L('Allowed with a warning: the DM lets small rooms pass.', 'Permesso con un avviso: il Master lascia passare le stanze piccole.') : '') : claimWhy || ok.why === 'fit' ? L(`Too small: ${fitText}. Make the room bigger (Select, then drag its edges).`, `Troppo piccola: ${fitText}. Ingrandisci la stanza (Seleziona, poi trascina i lati).`) : ok.why === 'level' ? L(`Needs level ${ok.need}.`, `Richiede il livello ${ok.need}.`) : ok.why === 'count' ? L(`At level ${ok.level} a character may have ${ok.may} of these.`, `Al livello ${ok.level} un personaggio può averne ${ok.may}.`) : t(`why_${ok.why}`, { what: ok.requires ? facName(c, ok.requires) : '' });
+    return `<div class="build-opt ${ok.ok ? '' : 'no'}"><div><b>${esc(tr(d))}</b> <small>${esc(costText)}${days || !c.crew ? ` · ${esc(t('days', { n: days }))}` : ''}</small>
       ${fitText ? `<p class="fitline ${fit.short ? 'low' : 'ok'}">${esc(fitText)}</p>` : ''}${tr(d, 'text') ? `<p>${esc(tr(d, 'text'))}</p>` : ''}${why ? `<p class="why">${esc(why)}</p>` : ''}${ok.ok && short.length ? `<p class="why">${esc(t('notEnough', { what: short.join(', ') }))}</p>` : ''}</div>
       ${ok.ok ? `<button class="primary" data-build="${d.id}" ${short.length ? 'disabled' : ''}>${esc(L('Give it this use', 'Dalle quest’uso'))}</button>` : ''}</div>`;
   }).join('');
@@ -2345,6 +2444,7 @@ async function boot() {
   $('loadmsg').textContent = t('tagline');
   SCHEMA = await (await fetch('rules/schema/package.schema.json')).json();
   SHIPPED = await readShipped(readText, 'rules');
+  ALT = await readAlternatives(readText, 'rules');
   SET = makeSet([]);
   LIB = await Library.open().catch(() => null);
   await views.load((k) => { $('loadbar').style.width = `${Math.round(k * 100)}%`; window.WavedashHook?.progress(k); });

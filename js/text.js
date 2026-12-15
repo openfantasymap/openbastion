@@ -1,6 +1,7 @@
 // Words for what the engine logs: one sentence per log line, in the current language. Shared by
 // the game's log, its toasts and the printable sheet, so they always say the same thing.
 import { t, tr, num, getLang } from './i18n.js';
+import { crewLine } from './crewtext.js';
 
 const L = (en, it) => (getLang() === 'it' ? it : en);
 
@@ -9,7 +10,7 @@ export const facName = (ctx, type) => tr(ctx.cat.facilities[type]) || type;
 export const sizeName = (ctx, id) => tr(ctx.sys?.sizes.find((z) => z.id === id)) || id;
 export const creatureName = (ctx, id) => tr(ctx.cat.creatures[id]) || id;
 export const defenderName = (ctx, kind) => tr(ctx.cat.defenders[kind]) || creatureName(ctx, ctx.cat.defenders[kind]?.creature);
-const amount = (ctx, res, n) => `${n > 0 ? '+' : ''}${num(n)} ${res === 'Coin' ? t('gp') : resName(ctx, res).toLowerCase()}`;
+const amount = (ctx, res, n) => `${n > 0 ? '+' : ''}${num(n)} ${res === 'Coin' ? (ctx.crew ? L('coin', 'monete') : t('gp')) : resName(ctx, res).toLowerCase()}`;
 const charName = (state, id) => (id === 'dm' ? t('dm') : state.characters.find((c) => c.id === id)?.name || id);
 
 const KIND_EN = { room: 'room', tower: 'tower', yard: 'yard' };
@@ -57,7 +58,7 @@ export function lineText(l, state, ctx) {
     case 'repaired': return L(`${facName(ctx, l.type)} repaired.`, `${facName(ctx, l.type)} riparata.`);
     case 'took': return L(`${charName(state, l.to)} takes ${l.qty} × ${tr(ctx.cat.items[l.item])} (${num(l.value)} gp).`, `${charName(state, l.to)} prende ${l.qty} × ${tr(ctx.cat.items[l.item])} (${num(l.value)} mo).`);
     case 'deposit': return L(`${charName(state, l.by)} pays ${num(l.n)} gp into the treasury.`, `${charName(state, l.by)} versa ${num(l.n)} mo nel tesoro.`);
-    case 'advanced': return L(`${l.days} days pass.`, `Passano ${l.days} giorni.`);
+    case 'advanced': return ctx.crew ? L('The Dungeon Master ends downtime.', 'Il Master chiude la pausa.') : L(`${l.days} days pass.`, `Passano ${l.days} giorni.`);
     case 'settings': return L('The rules’ settings changed.', 'Cambiate le impostazioni delle regole.');
     case 'adjusted': return L(`The DM: ${amount(ctx, l.res, l.n)}${l.note ? ` (${l.note})` : ''}.`, `Il Master: ${amount(ctx, l.res, l.n)}${l.note ? ` (${l.note})` : ''}.`);
     case 'joinedParty': return L(`${l.name} joins the party.`, `${l.name} si unisce al gruppo.`);
@@ -108,6 +109,8 @@ export function lineText(l, state, ctx) {
     case 'raise': return l.days ? L(`Raising a ${KIND_EN[l.kind] || 'room'} (${l.n} squares): ${l.days} days.`, `Si costruisce: ${(KIND_IT[l.kind] || 'stanza').toLowerCase()} (${l.n} quadretti), ${l.days} giorni.`) : L(`A ${KIND_EN[l.kind] || 'room'} built (${l.n} squares).`, `${KIND_IT[l.kind] || 'Stanza'} costruita (${l.n} quadretti).`);
     case 'raised': return L(`A ${KIND_EN[l.kind] || 'room'} finished.`, `${KIND_IT[l.kind] || 'Stanza'} finita.`);
   }
+  // A crew's lines (js/crew.js).
+  if (l.t.startsWith('crew')) return crewLine(l, state, ctx) ?? l.t;
   return l.t;
 }
 

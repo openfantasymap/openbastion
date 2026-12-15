@@ -13,6 +13,7 @@ import { Rules, compile as compileGlassBox, GlassBoxError } from './glassbox/gla
 import { compileScript, checkScript, BLOCKS, ScriptError } from './script.js';
 import { validate } from './schema.js';
 import { parseAmount } from './dice.js';
+import { compileCrew, CREW_RESOURCES, CREW_COIN } from './crew.js';
 
 export class RulesError extends Error {
   constructor(errors) {
@@ -22,6 +23,8 @@ export class RulesError extends Error {
 }
 
 export const SHIPPED = ['srd52-lite', 'openbastion'];
+/** Rules shipped with the game that a bastion may be founded with instead (each replaces the two above). */
+export const ALTERNATIVES = ['forged'];
 
 /** Reads a package folder with `read(path)` (a fetch or a file read) into { dir, files }. */
 export async function readPackage(read, dir) {
@@ -216,6 +219,8 @@ export function compileRules(set, settings = {}, { standalone = true } = {}) {
   // tables, an attack rule): null when no package does, and then nothing of it runs.
   let sys = null;
   const sysFiles = {};
+  // A crew and its lair (`[crew]`, js/crew.js): null when no package declares one.
+  let crewRaw = null;
   let engine = {};
   const seenIds = {};
   const claim = (kind, id, where) => {
@@ -260,6 +265,18 @@ export function compileRules(set, settings = {}, { standalone = true } = {}) {
         if (sys) errors.push(`${p.where(f)}: [system] is also declared in ${sys.file}`);
         else sys = { ...value.system, file: p.where(f), package: p.id, sizes: [], categories: {}, levels: [], orderKinds: [], tables: [], attack: null };
       }
+      if (value.crew) {
+        if (crewRaw) errors.push(`${p.where(f)}: [crew] is also declared in ${crewRaw.file}`);
+        else {
+          crewRaw = { raw: value.crew, file: p.where(f) };
+          // The crew's tracks are global stores (and Coin, if no package has it).
+          for (const r of [...CREW_RESOURCES, ...(cat.resources.Coin ? [] : [CREW_COIN])]) {
+            claim('resource', r.id, p.id);
+            gb.declareResource(r.id, 'global', { reach: 0 });
+            cat.resources[r.id] = { ...r, scope: 'global', package: p.id };
+          }
+        }
+      }
       if (value.system || value.size || value.category || value.level || value.order_kind || value.event_table || value.attack_rule) {
         sysFiles[p.id] = { file: p.where(f), value };
       }
@@ -299,6 +316,12 @@ export function compileRules(set, settings = {}, { standalone = true } = {}) {
     errors.push(`${first.file}: sizes, categories, levels, order kinds, event tables and attack rules belong to a bastion system: add a [system] table`);
   }
   if (sys) compileSystem(sys, sysFiles, cat, errors);
+  let crew = null;
+  if (crewRaw) {
+    if (!sys) errors.push(`${crewRaw.file}: [crew] belongs to a bastion system: add a [system] table`);
+    crew = compileCrew(crewRaw.raw, crewRaw.file, cat.facilities, errors);
+  }
+  if (sys?.attack?.method === 'fitd' && !crew) errors.push(`${sys.file}: attack_rule: method "fitd" needs a [crew]`);
   // Facilities that leave out where, seat or build: a bastion system's take them from it.
   for (const fac of Object.values(cat.facilities)) {
     if (!sys) {
@@ -363,7 +386,7 @@ export function compileRules(set, settings = {}, { standalone = true } = {}) {
   for (const t of cat.tables) t.weight = Number(t.weight);
   const attribution = set.packages.map((p) => p.man.attribution).filter(Boolean);
   return {
-    gb, script, cat, engine, params, toggles, warnings, attribution, hash: set.hash, sys,
+    gb, script, cat, engine, params, toggles, warnings, attribution, hash: set.hash, sys, crew,
     packages: set.packages.map((p) => ({ id: p.id, version: p.man.version, name: p.man.name, name_it: p.man.name_it, original: !!p.man.original, origin: p.origin, license: p.man.license, kind: p.man.kind, ...(p.origin !== 'shipped' ? { hash: p.hash, private: !!p.man.private, notice: p.man.notice || '', notice_it: p.man.notice_it || '', room: !!p.room } : {}) })),
   };
 }
@@ -485,6 +508,15 @@ function compileSystem(sys, sysFiles, cat, errors) {
     }
   }
   for (const z of sys.sizes) for (const k of Object.keys({ ...z.build, ...z.enlarge })) if (k !== 'days' && !cat.resources[k]) errors.push(`${sys.file}: size ${z.id}: its cost names ${k}, which is not a declared resource`);
+}
+
+/** Reads the shipped alternatives (ALTERNATIVES) with `read(path)`; one that cannot be read is left out. */
+export async function readAlternatives(read, base = 'rules') {
+  const out = [];
+  for (const id of ALTERNATIVES) {
+    try { out.push({ ...(await readPackage(read, `${base}/${id}`)), origin: 'shipped' }); } catch { /* not in this build */ }
+  }
+  return out;
 }
 
 /** Reads the shipped packages with `read(path)` (relative to the game's folder). */
