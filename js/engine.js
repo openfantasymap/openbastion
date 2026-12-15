@@ -21,6 +21,7 @@ import {
   newPlan, roomList, roomKey, roomIdOf, cellsOf, areaOfRoom, rectCells, shapeProblem, supportProblem, prune, openingProblem,
   stairsProblem, edgeOf, roomsFor, roomTakes, links, STYLES, KINDS, tidy,
 } from './blueprint.js';
+import { CREW_OPS, newCrew, crewCommand, settle as crewSettle, endDowntime, crewAttack, crewBuildCheck } from './crew.js';
 
 export const FORMAT = 'openbastion/1';
 export const DM = 'dm';
@@ -84,6 +85,8 @@ export function createBastion(ctx, opts = {}) {
     history: [],
   };
   for (const [r, v] of Object.entries(ctx.engine.start || {})) state.stores[r] = Number(v);
+  // A crew's lair (js/crew.js): the crew's tracks, its factions, its scoundrels.
+  if (ctx.crew) newCrew(ctx, state);
   const keep = Object.values(ctx.cat.facilities).find((f) => f.start);
   if (opts.site === 'building') {
     // One building: its blueprint starts with a hall on the ground floor, built, with a door out;
@@ -286,10 +289,12 @@ function rollTable(state, ctx, tb, say) {
  * with each facility's modifier); every die that shows one of `lose_on` takes a defender; with no
  * defenders, `undefended_damage` facilities are damaged instead. Returns log lines.
  */
-export function bookAttack(state, ctx, dice = null) {
+export function bookAttack(state, ctx, dice = null, faction = null) {
   const A = ctx.sys?.attack;
   if (!A || A.method === 'none') return [];
   if (!ctx.toggles.attacks) return [{ t: 'attacksOff', id: 'book', label: { en: A.name || 'An attack', ...(A.name_it ? { it: A.name_it } : {}) } }];
+  // A crew's lair: a faction's raid, fought out with fortune rolls (js/crew.js).
+  if (A.method === 'fitd') return ctx.crew ? crewAttack(state, ctx, faction) : [];
   if (A.method === 'sum') {
     const a = ctx.script.attacks.find((x) => x.id === A.attackId);
     return a ? attack(state, ctx, a) : [];
@@ -683,6 +688,8 @@ function endTurn(state, ctx) {
     if (ev) runEvent(state, ctx, ev, say);
     else say({ t: 'quiet' });
   }
+  // A crew's downtime ends with the turn (js/crew.js).
+  if (ctx.crew) endDowntime(state, ctx, say);
   if (ctx.sys) {
     if (ctx.toggles.events) for (const tb of ctx.sys.tables) if (tableDue(state, ctx, tb) && (tb.chance >= 1 || rand(state) < tb.chance)) rollTable(state, ctx, tb, say);
     state.issued = {};
@@ -1169,6 +1176,9 @@ export function canBuild(state, ctx, type, key, owner = null) {
   }
   if (def.unique && facilitiesOf(state, type).length) return { ok: false, why: 'unique' };
   for (const r of def.requires || []) if (!readyCount(state, r)) return { ok: false, why: 'requires', requires: r };
+  // A crew's lair room that houses a claim needs the claim.
+  const cw = ctx.crew ? crewBuildCheck(state, ctx, def) : null;
+  if (cw) return cw;
   const g = gate(state, ctx, type, owner);
   if (!g.ok) return g;
   return fit ? { ok: true, fit } : { ok: true };
@@ -1279,8 +1289,9 @@ function run(state, ctx, cmd, by) {
     }
     case 'build': {
       const def = ctx.cat.facilities[cmd.type] || fail('kind', 'Unknown facility');
-      const owner = cmd.owner !== undefined ? cmd.owner : by === DM ? null : by;
-      if (by !== DM && owner !== by) fail('owner', 'Players build for themselves');
+      // A crew's lair rooms are the crew's: anyone in it builds them, for no one in particular.
+      const owner = ctx.crew ? null : cmd.owner !== undefined ? cmd.owner : by === DM ? null : by;
+      if (!ctx.crew && by !== DM && owner !== by) fail('owner', 'Players build for themselves');
       if (ctx.sys && owner && !state.characters.some((c) => c.id === owner)) fail('who', 'No such character');
       const ok = canBuild(state, ctx, cmd.type, cmd.at, owner);
       if (!ok.ok) fail(ok.why, ok.why === 'level' ? `A ${def.name} needs level ${ok.need} (this character is level ${ok.level})` : ok.why === 'count' ? `At level ${ok.level} a character may have ${ok.may} of these (they have ${ok.have})` : `Cannot build a ${def.name} there (${ok.why}${ok.requires ? `: needs ${ok.requires}` : ''})`, ok);
@@ -1430,7 +1441,9 @@ function run(state, ctx, cmd, by) {
       const f = fac(cmd.fid);
       if (f.status !== 'damaged') fail('notdamaged', 'It is not damaged');
       const def = facDef(ctx, f);
-      pay(state, ctx, def.build, ctx.engine.repair_share ?? 0.25);
+      // A crew's lair room is mended with coin (its upgrade boxes are not spent again).
+      if (ctx.crew) pay(state, ctx, { Coin: ctx.crew.n.repair_coin });
+      else pay(state, ctx, def.build, ctx.engine.repair_share ?? 0.25);
       const days = ctx.toggles.buildtime ? Math.ceil((def.build.days || 0) / 2) : 0;
       f.status = days ? 'repairing' : 'ready';
       f.left = days;
@@ -1567,7 +1580,7 @@ function run(state, ctx, cmd, by) {
         const entry = { turn: state.turn, day: state.day, season: seasonOf(state, ctx), lines: [], stores: {}, ledger: {}, staged: true };
         state.log.push(entry);
         state.current = entry;
-        for (const l of bookAttack(state, ctx, cmd.dice ? parseAmount(String(cmd.dice)) : null)) { entry.lines.push(l); lines.push(l); }
+        for (const l of bookAttack(state, ctx, cmd.dice ? parseAmount(String(cmd.dice)) : null, cmd.faction || null)) { entry.lines.push(l); lines.push(l); }
         delete state.current;
         break;
       }
@@ -1583,8 +1596,11 @@ function run(state, ctx, cmd, by) {
       say({ t: 'located', ...state.location });
       break;
     default:
+      if (ctx.crew && CREW_OPS.has(cmd.op)) { crewCommand(state, ctx, cmd, by, say); break; }
       fail('op', `Unknown command ${cmd.op}`);
   }
+  // A crew's numbers stay inside their rules (heat into wanted, coin beyond the vault...).
+  if (ctx.crew) crewSettle(state, ctx, say);
   return lines;
 }
 
