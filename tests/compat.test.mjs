@@ -42,7 +42,10 @@ test('the shipped rules make the same bastion, from scratch, as before', () => {
   A({ op: 'hire', fid: farm.id, role: 'untrained', by: 'c1' });
   A({ op: 'order', fid: farm.id, order: Object.keys(C(st).cat.facilities.farm.orders)[0], by: 'c1' });
   A({ op: 'advance', days: 25 });
-  assert.equal(fingerprint(st), fixture.fingerprintSaved);
+  // The shipped package has since gained the one-building fields (squares, rooms, furnish, and
+  // the room settings), so the set's hash is new; everything else is as it was.
+  assert.equal(fingerprint({ ...st, rules: fromSave(fixture.save).state.rules }), fixture.fingerprintSaved);
+  assert.ok(!('site' in st) && !('plan' in st), 'a countryside bastion has no blueprint');
   assert.equal(C(st).sys, null, 'no bastion system in the shipped rules');
   assert.ok(!('size' in farm) && !('task' in farm) && !('issued' in st), 'no new fields in a bastion of the shipped rules');
 });

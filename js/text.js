@@ -12,13 +12,19 @@ export const defenderName = (ctx, kind) => tr(ctx.cat.defenders[kind]) || creatu
 const amount = (ctx, res, n) => `${n > 0 ? '+' : ''}${num(n)} ${res === 'Coin' ? t('gp') : resName(ctx, res).toLowerCase()}`;
 const charName = (state, id) => (id === 'dm' ? t('dm') : state.characters.find((c) => c.id === id)?.name || id);
 
+const KIND_EN = { room: 'room', tower: 'tower', yard: 'yard' };
+const KIND_IT = { room: 'Stanza', tower: 'Torre', yard: 'Cortile' };
+const OPEN_EN = { door: 'door', arch: 'arch', window: 'window', gate: 'gate' };
+const OPEN_IT = { door: 'Porta', arch: 'Arco', window: 'Finestra', gate: 'Portone' };
+
 /** A sentence for a log line. */
 export function lineText(l, state, ctx) {
   switch (l.t) {
     case 'founded': return L(`${l.name} is founded.`, `Viene fondato ${l.name}.`);
     case 'laid': return L(`Land laid (${num(l.cost)} gp).`, `Terra posata (${num(l.cost)} mo).`);
     case 'dug': return L(`Dug below (${num(l.cost)} gp).`, `Scavato sottoterra (${num(l.cost)} mo).`);
-    case 'build': return l.days ? L(`Building a ${facName(ctx, l.type)}: ${l.days} days.`, `Si costruisce: ${facName(ctx, l.type)}, ${l.days} giorni.`) : L(`${facName(ctx, l.type)} built.`, `${facName(ctx, l.type)}: costruita.`);
+    case 'build': if (l.fit) return `${lineText({ ...l, fit: undefined }, state, ctx)} ${L(`(Its room is small: it needs ${l.fit.need} squares and has ${l.fit.have}.)`, `(La sua stanza è piccola: servono ${l.fit.need} quadretti, ne ha ${l.fit.have}.)`)}`;
+      return l.days ? L(`Building a ${facName(ctx, l.type)}: ${l.days} days.`, `Si costruisce: ${facName(ctx, l.type)}, ${l.days} giorni.`) : L(`${facName(ctx, l.type)} built.`, `${facName(ctx, l.type)}: costruita.`);
     case 'built': return L(`${facName(ctx, l.type)} finished.`, `${facName(ctx, l.type)}: finita.`);
     case 'enlarge': return l.size ? L(`Enlarging the ${facName(ctx, l.type)} to ${sizeName(ctx, l.size)}${l.days ? `: ${l.days} days` : ''}.`, `Si amplia: ${facName(ctx, l.type)}, a ${sizeName(ctx, l.size)}${l.days ? `, ${l.days} giorni` : ''}.`) : L(`Enlarging the ${facName(ctx, l.type)}.`, `Si amplia: ${facName(ctx, l.type)}.`);
     case 'enlarged': return l.size ? L(`${facName(ctx, l.type)} enlarged: ${sizeName(ctx, l.size)}.`, `${facName(ctx, l.type)} ampliata: ${sizeName(ctx, l.size)}.`) : L(`${facName(ctx, l.type)} enlarged (area ${l.area}).`, `${facName(ctx, l.type)} ampliata (area ${l.area}).`);
@@ -83,6 +89,17 @@ export function lineText(l, state, ctx) {
     case 'spoiled': return L(`${num(l.n)} ${resName(ctx, l.res).toLowerCase()} spoiled: the stores hold ${num(l.cap)} (build storerooms).`, `${num(l.n)} di ${resName(ctx, l.res).toLowerCase()} andati a male: i magazzini tengono ${num(l.cap)} (costruisci magazzini).`);
     case 'trained': return L('A Guard trained into a Scout.', 'Una Guardia è diventata Esploratore.');
     case 'turns': return '';
+    // One building: the blueprint.
+    case 'planned': return L(`A ${KIND_EN[l.kind] || 'room'} drawn on the plan (${l.n} squares).`, `${KIND_IT[l.kind] || 'Stanza'} disegnata sulla pianta (${l.n} quadretti).`);
+    case 'reshaped': return L(`A room redrawn (${l.n} squares).`, `Una stanza ridisegnata (${l.n} quadretti).`);
+    case 'unplanned': return L('A room taken off the plan.', 'Una stanza tolta dalla pianta.');
+    case 'opening': return l.t2 ? L(`A ${OPEN_EN[l.t2] || l.t2} drawn on the plan.`, `${OPEN_IT[l.t2] || l.t2} disegnata sulla pianta.`) : L('An opening walled up.', 'Un’apertura murata.');
+    case 'stairs': return l.on ? L('Stairs drawn on the plan.', 'Scale disegnate sulla pianta.') : L('Stairs taken off the plan.', 'Scale tolte dalla pianta.');
+    case 'styled': return L('The building’s style changed.', 'Cambiato lo stile dell’edificio.');
+    case 'imported': return L(`A plan imported (${l.rooms} rooms).`, `Pianta importata (${l.rooms} stanze).`);
+    case 'pruned': return L(`${l.open + l.stairs} opening(s) or stairs no longer had a wall or room and went.`, `${l.open + l.stairs} aperture o scale non avevano più un muro o una stanza e sono sparite.`);
+    case 'raise': return l.days ? L(`Raising a ${KIND_EN[l.kind] || 'room'} (${l.n} squares): ${l.days} days.`, `Si costruisce: ${(KIND_IT[l.kind] || 'stanza').toLowerCase()} (${l.n} quadretti), ${l.days} giorni.`) : L(`A ${KIND_EN[l.kind] || 'room'} built (${l.n} squares).`, `${KIND_IT[l.kind] || 'Stanza'} costruita (${l.n} quadretti).`);
+    case 'raised': return L(`A ${KIND_EN[l.kind] || 'room'} finished.`, `${KIND_IT[l.kind] || 'Stanza'} finita.`);
   }
   return l.t;
 }

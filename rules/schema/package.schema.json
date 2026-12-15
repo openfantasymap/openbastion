@@ -601,6 +601,24 @@
      "additionalProperties": {
       "type": "number"
      }
+    },
+    "room_fit": {
+     "enum": [
+      "refuse",
+      "warn",
+      "off"
+     ],
+     "description": "one building: a room smaller than its facility needs is refused, allowed with a warning, or not checked"
+    },
+    "room_cost_per_square": {
+     "type": "number",
+     "minimum": 0,
+     "description": "one building: coin to raise a square of a room (towers twice, yards half)"
+    },
+    "room_days_per_square": {
+     "type": "number",
+     "minimum": 0,
+     "description": "one building: days to raise a square of a room"
     }
    },
    "additionalProperties": false
@@ -896,6 +914,32 @@
     },
     "source": {
      "type": "string"
+    },
+    "squares": {
+     "type": "integer",
+     "minimum": 0,
+     "description": "one building: the squares (5 ft) its room needs; also how many make one area (default 9)"
+    },
+    "rooms": {
+     "type": "array",
+     "items": {
+      "enum": [
+       "any",
+       "room",
+       "cellar",
+       "upper",
+       "tower",
+       "yard"
+      ]
+     },
+     "uniqueItems": true,
+     "description": "one building: the kinds of room it may stand in (empty: none, it needs land)"
+    },
+    "furnish": {
+     "type": "string",
+     "pattern": "^[a-z][a-z0-9-]*$",
+     "patternText": "lower-case letters, digits and dashes",
+     "description": "one building: the furnishing set drawn in its room (data/furnishing.json)"
     }
    },
    "additionalProperties": false
@@ -1166,6 +1210,19 @@
     },
     "source": {
      "type": "string"
+    },
+    "space_squares": {
+     "type": "number",
+     "exclusiveMinimum": 0,
+     "description": "one building: how many 5-ft squares one unit of a size's space is (default 1)"
+    },
+    "room_fit": {
+     "enum": [
+      "refuse",
+      "warn",
+      "off"
+     ],
+     "description": "one building: what a room too small for its facility's size does"
     }
    },
    "additionalProperties": false

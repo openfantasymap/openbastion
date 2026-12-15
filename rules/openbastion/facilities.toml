@@ -20,6 +20,10 @@
 #              with a hireling at work)
 #   unique     at most one; requires: facilities that must stand first
 #   order      what it can be told to do (its GlassBox unit while it does)
+#   squares    one building: the squares (5 ft) its room needs, and how many make one area
+#   rooms      one building: the kinds of room it may stand in (room, cellar, tower, yard; none:
+#              it needs land round it, so it is not built in one building)
+#   furnish    one building: the furnishing set drawn in its room (data/furnishing.json)
 #
 # The size of a facility is its area: tiles above, and below the cells of its rooms divided by 9,
 # rounded up (a 3x3 room is 1, 5x3 is 2, 5x5 is 3, 7x5 is 4). Enlarging is building more: another
@@ -76,6 +80,9 @@ name = "Keep"
 name_it = "Mastio"
 where = "above"
 seat = ["village", "grass", "meadow"]
+squares = 16
+rooms = ["room"]
+furnish = "keep"
 model = "castle"
 unique = true
 start = true
@@ -117,6 +124,7 @@ name = "Farm"
 name_it = "Fattoria"
 where = "above"
 seat = ["village", "grass", "meadow"]
+rooms = []
 model = "windmill"
 needs = "Bastion.land.Grain"
 build = { Coin = 60, "Bastion.Timber" = 6, days = 6 }
@@ -139,6 +147,7 @@ name = "Lumber camp"
 name_it = "Segheria"
 where = "above"
 seat = ["village", "grass", "meadow"]
+rooms = []
 model = "lumbermill"
 needs = "Bastion.land.Wood"
 build = { Coin = 50, days = 5 }
@@ -161,6 +170,7 @@ name = "Quarry"
 name_it = "Cava"
 where = "above"
 seat = ["village", "grass", "meadow", "hills"]
+rooms = []
 model = "quarry"
 needs = "Bastion.land.Rock"
 build = { Coin = 60, "Bastion.Timber" = 4, days = 6 }
@@ -183,6 +193,7 @@ name = "Mine"
 name_it = "Miniera"
 where = "above"
 seat = ["village", "grass", "meadow", "hills"]
+rooms = []
 model = "mine"
 needs = "Bastion.land.Ore"
 build = { Coin = 120, "Bastion.Timber" = 8, days = 10 }
@@ -205,6 +216,7 @@ name = "Herb garden"
 name_it = "Orto delle erbe"
 where = "above"
 seat = ["village", "grass", "meadow"]
+rooms = []
 model = "herbgarden"
 needs = "Bastion.land.Wild"
 build = { Coin = 40, days = 4 }
@@ -235,6 +247,7 @@ name = "Wool shed and stables"
 name_it = "Ovile e scuderie"
 where = "above"
 seat = ["village", "grass", "meadow"]
+rooms = []
 model = "woolshed"
 needs = "Bastion.land.Fleece"
 build = { Coin = 70, "Bastion.Timber" = 6, days = 6 }
@@ -265,6 +278,7 @@ name = "Watermill"
 name_it = "Mulino ad acqua"
 where = "above"
 seat = ["village", "grass", "meadow"]
+rooms = []
 model = "watermill"
 needs = "Bastion.land.Water"
 build = { Coin = 90, "Bastion.Timber" = 8, "Bastion.Stone" = 4, days = 8 }
@@ -287,6 +301,9 @@ name = "Market"
 name_it = "Mercato"
 where = "above"
 seat = ["village"]
+squares = 16
+rooms = ["yard"]
+furnish = "market"
 model = "market"
 build = { Coin = 150, "Bastion.Timber" = 10, "Bastion.Stone" = 5, days = 12 }
 enlarge = { Coin = 80, "Bastion.Timber" = 5, days = 6 }
@@ -316,6 +333,9 @@ name = "Tavern"
 name_it = "Taverna"
 where = "above"
 seat = ["village"]
+squares = 16
+rooms = ["room"]
+furnish = "tavern"
 model = "tavern"
 build = { Coin = 150, "Bastion.Timber" = 12, days = 12 }
 enlarge = { Coin = 60, "Bastion.Timber" = 6, days = 6 }
@@ -353,6 +373,9 @@ name = "Shrine"
 name_it = "Santuario"
 where = "above"
 seat = ["village", "grass", "meadow"]
+squares = 12
+rooms = ["room"]
+furnish = "chapel"
 model = "church"
 build = { Coin = 250, "Bastion.Stone" = 20, days = 20 }
 enlarge = { Coin = 100, "Bastion.Stone" = 10, days = 10 }
@@ -382,6 +405,9 @@ name = "Watchtower"
 name_it = "Torre di guardia"
 where = "above"
 seat = ["village", "grass", "meadow", "hills", "coast", "field", "pasture"]
+squares = 4
+rooms = ["tower"]
+furnish = "watch"
 model = "watchtower"
 build = { Coin = 100, "Bastion.Stone" = 10, days = 10 }
 enlarge = { Coin = 50, "Bastion.Stone" = 5, days = 5 }
@@ -404,6 +430,9 @@ name = "Walls"
 name_it = "Mura"
 where = "above"
 seat = ["village", "grass", "meadow", "field", "hills", "road"]
+squares = 16
+rooms = ["yard"]
+furnish = "yard"
 model = "walls"
 build = { Coin = 300, "Bastion.Stone" = 40, days = 30 }
 enlarge = { Coin = 150, "Bastion.Stone" = 20, days = 15 }
@@ -417,6 +446,9 @@ name = "Catapult tower"
 name_it = "Torre con catapulta"
 where = "above"
 seat = ["village", "grass", "meadow", "hills", "road"]
+squares = 9
+rooms = ["tower"]
+furnish = "watch"
 model = "catapult"
 requires = ["walls"]
 build = { Coin = 400, "Bastion.Timber" = 20, "Bastion.Stone" = 20, days = 20 }
@@ -433,6 +465,9 @@ name = "Barracks"
 name_it = "Caserma"
 where = "either"
 seat = ["village", "grass", "meadow", "barracks", "wide", "large", "large_b"]
+squares = 16
+rooms = ["room"]
+furnish = "barracks"
 model = "barracks"
 build = { Coin = 180, "Bastion.Timber" = 15, days = 14 }
 enlarge = { Coin = 90, "Bastion.Timber" = 8, days = 7 }
@@ -463,6 +498,9 @@ name = "Archery range"
 name_it = "Campo di tiro"
 where = "above"
 seat = ["village", "grass", "meadow", "field"]
+squares = 16
+rooms = ["yard"]
+furnish = "archery"
 model = "archery"
 requires = ["barracks"]
 build = { Coin = 120, "Bastion.Timber" = 10, days = 10 }
@@ -485,6 +523,9 @@ name = "Blacksmith"
 name_it = "Fabbro"
 where = "above"
 seat = ["village", "grass"]
+squares = 12
+rooms = ["room", "yard"]
+furnish = "forge"
 model = "blacksmith"
 build = { Coin = 120, "Bastion.Stone" = 8, "Bastion.Timber" = 6, days = 10 }
 enlarge = { Coin = 60, "Bastion.Stone" = 4, days = 5 }
@@ -514,6 +555,7 @@ name = "Harbour"
 name_it = "Porto"
 where = "above"
 seat = ["coast"]
+rooms = []
 model = "harbour"
 build = { Coin = 200, "Bastion.Timber" = 20, days = 16 }
 enlarge = { Coin = 100, "Bastion.Timber" = 10, days = 8 }
@@ -543,6 +585,9 @@ name = "Well"
 name_it = "Pozzo"
 where = "above"
 seat = ["village", "grass", "meadow"]
+squares = 4
+rooms = ["yard"]
+furnish = "well"
 model = "well"
 build = { Coin = 30, "Bastion.Stone" = 4, days = 3 }
 enlarge = { Coin = 15, days = 2 }
@@ -555,6 +600,7 @@ name = "Dig site"
 name_it = "Scavo"
 where = "above"
 seat = ["village", "grass", "meadow", "ruins"]
+rooms = []
 model = "digsite"
 needs = "Bastion.land.Ruins"
 build = { Coin = 40, days = 4 }
@@ -580,6 +626,9 @@ name = "Storeroom"
 name_it = "Magazzino"
 where = "below"
 seat = ["small", "small_b", "cornerroom", "wide", "wide_b", "large", "large_b"]
+squares = 9
+rooms = ["room"]
+furnish = "storeroom"
 build = { Coin = 40, "Bastion.Timber" = 4, days = 4 }
 enlarge = { Coin = 20, days = 2 }
 text = "Room for 100 more of each kind of goods for each area. Goods beyond what the bastion can keep spoil."
@@ -591,6 +640,9 @@ name = "Vault"
 name_it = "Caveau"
 where = "below"
 seat = ["vault"]
+squares = 6
+rooms = ["room"]
+furnish = "vault"
 unique = true
 build = { Coin = 150, "Bastion.Stone" = 10, "Bastion.Iron" = 4, days = 10 }
 enlarge = { Coin = 75, days = 5 }
@@ -603,6 +655,9 @@ name = "Forge"
 name_it = "Fucina"
 where = "below"
 seat = ["forge"]
+squares = 12
+rooms = ["room"]
+furnish = "forge"
 build = { Coin = 160, "Bastion.Stone" = 10, days = 12 }
 enlarge = { Coin = 80, days = 6 }
 staff = { skilled = 2 }
@@ -631,6 +686,9 @@ name = "Kitchen"
 name_it = "Cucina"
 where = "below"
 seat = ["kitchen"]
+squares = 9
+rooms = ["room"]
+furnish = "kitchen"
 build = { Coin = 80, "Bastion.Stone" = 6, days = 6 }
 enlarge = { Coin = 40, days = 3 }
 staff = { skilled = 1 }
@@ -651,6 +709,9 @@ name = "Feasting hall"
 name_it = "Sala dei banchetti"
 where = "below"
 seat = ["feast", "large", "large_b"]
+squares = 20
+rooms = ["room"]
+furnish = "hall"
 build = { Coin = 200, "Bastion.Stone" = 10, "Bastion.Timber" = 10, days = 14 }
 enlarge = { Coin = 100, days = 7 }
 staff = { skilled = 1 }
@@ -671,6 +732,9 @@ name = "Prison"
 name_it = "Prigione"
 where = "below"
 seat = ["prison"]
+squares = 9
+rooms = ["room"]
+furnish = "prison"
 build = { Coin = 120, "Bastion.Iron" = 6, "Bastion.Stone" = 6, days = 10 }
 enlarge = { Coin = 60, days = 5 }
 staff = { skilled = 1 }
@@ -699,6 +763,9 @@ name = "Chapel"
 name_it = "Cappella"
 where = "below"
 seat = ["chapel", "shrine"]
+squares = 12
+rooms = ["room"]
+furnish = "chapel"
 build = { Coin = 200, "Bastion.Stone" = 10, days = 16 }
 enlarge = { Coin = 80, days = 8 }
 staff = { skilled = 1 }
@@ -727,6 +794,9 @@ name = "Library"
 name_it = "Biblioteca"
 where = "below"
 seat = ["library", "wide_b", "wide"]
+squares = 16
+rooms = ["room"]
+furnish = "library"
 build = { Coin = 180, "Bastion.Timber" = 8, days = 14 }
 enlarge = { Coin = 90, days = 7 }
 staff = { skilled = 2 }
@@ -755,6 +825,9 @@ name = "Crypt"
 name_it = "Cripta"
 where = "below"
 seat = ["wide_b", "coffins", "ossuary", "small", "small_b"]
+squares = 9
+rooms = ["cellar"]
+furnish = "crypt"
 build = { Coin = 60, "Bastion.Stone" = 6, days = 6 }
 enlarge = { Coin = 30, days = 3 }
 staff = { skilled = 1 }
@@ -775,6 +848,9 @@ name = "Deep mine"
 name_it = "Miniera profonda"
 where = "below"
 seat = ["mine"]
+squares = 9
+rooms = ["cellar"]
+furnish = "mine"
 build = { Coin = 150, "Bastion.Timber" = 10, days = 12 }
 enlarge = { Coin = 75, "Bastion.Timber" = 5, days = 6 }
 staff = { untrained = 3 }
@@ -795,6 +871,9 @@ name = "Fishpond"
 name_it = "Peschiera"
 where = "below"
 seat = ["lake"]
+squares = 9
+rooms = ["cellar"]
+furnish = "pool"
 build = { Coin = 40, days = 4 }
 enlarge = { Coin = 20, days = 2 }
 staff = { untrained = 2 }
@@ -815,6 +894,9 @@ name = "Mushroom grove"
 name_it = "Fungaia"
 where = "below"
 seat = ["grove"]
+squares = 9
+rooms = ["cellar"]
+furnish = "grove"
 build = { Coin = 30, days = 3 }
 enlarge = { Coin = 15, days = 2 }
 staff = { untrained = 2 }
@@ -835,6 +917,9 @@ name = "Crystal grotto"
 name_it = "Grotta di cristalli"
 where = "below"
 seat = ["grotto"]
+squares = 9
+rooms = ["cellar"]
+furnish = "grotto"
 build = { Coin = 80, days = 6 }
 enlarge = { Coin = 40, days = 3 }
 staff = { skilled = 1 }
@@ -863,6 +948,9 @@ name = "Armoury"
 name_it = "Armeria"
 where = "below"
 seat = ["wide", "small", "small_b", "cornerroom"]
+squares = 9
+rooms = ["room"]
+furnish = "armoury"
 build = { Coin = 100, "Bastion.Stone" = 6, days = 8 }
 enlarge = { Coin = 50, days = 4 }
 text = "Racks for the bastion's arms: defenders fight at x1.5 when there are 15 gp of weapons and 45 gp of armour in stock for each (up to 6 for each area)."
@@ -874,6 +962,9 @@ name = "Guardroom"
 name_it = "Corpo di guardia"
 where = "below"
 seat = ["cornerroom", "small", "small_b"]
+squares = 6
+rooms = ["room", "tower"]
+furnish = "armoury"
 build = { Coin = 60, "Bastion.Stone" = 4, days = 5 }
 enlarge = { Coin = 30, days = 3 }
 houses = 2

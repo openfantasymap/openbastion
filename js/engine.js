@@ -17,6 +17,10 @@ import { aboveState, belowState, buildGraph, tileWords, pieceArea, aKey, bKey, i
 import * as Dorf from './dorf/rules.js';
 import * as Delve from './delve/rules.js';
 import { PIECES } from './delve/pieces.js';
+import {
+  newPlan, roomList, roomKey, roomIdOf, cellsOf, areaOfRoom, rectCells, shapeProblem, supportProblem, prune, openingProblem,
+  stairsProblem, edgeOf, roomsFor, roomTakes, links, STYLES, KINDS, tidy,
+} from './blueprint.js';
 
 export const FORMAT = 'openbastion/1';
 export const DM = 'dm';
@@ -81,7 +85,23 @@ export function createBastion(ctx, opts = {}) {
   };
   for (const [r, v] of Object.entries(ctx.engine.start || {})) state.stores[r] = Number(v);
   const keep = Object.values(ctx.cat.facilities).find((f) => f.start);
-  if (keep) {
+  if (opts.site === 'building') {
+    // One building: its blueprint starts with a hall on the ground floor, built, with a door out;
+    // the keep (the rules' starting facility, if they have one) stands in it.
+    state.site = 'building';
+    state.plan = newPlan(STYLES.includes(opts.style) ? opts.style : 'stone');
+    const W = keep ? Math.max(4, Math.ceil(Math.sqrt(squaresNeeded(ctx, keep)))) : 4;
+    const H = keep ? Math.max(4, Math.ceil(squaresNeeded(ctx, keep) / W)) : 4;
+    const x0 = Math.floor((state.plan.w - W) / 2);
+    const y0 = Math.floor((state.plan.h - H) / 2);
+    state.plan.rooms[1] = { id: 1, s: 0, kind: 'room', rects: [[x0, y0, W + 1, H]], name: '', built: true, left: 0 };
+    state.plan.next = 2;
+    state.plan.open.push({ s: 0, x: x0 + Math.floor(W / 2), y: y0 + H - 1, d: 's', t: 'door' });
+    if (keep) {
+      const id = `f${state.nextId++}`;
+      state.facilities[id] = { id, type: keep.id, owner: null, view: 'above', at: [roomKey(1)], status: 'ready', left: 0, order: null, pending: null, per: squaresNeeded(ctx, keep) || 9 };
+    }
+  } else if (keep) {
     const id = `f${state.nextId++}`;
     state.facilities[id] = { id, type: keep.id, owner: null, view: 'above', at: [aKey(0, 0)], status: 'ready', left: 0, order: null, pending: null };
   }
@@ -114,6 +134,49 @@ export function nextSize(ctx, f) {
   const cur = sizeOf(ctx, f);
   const i = cur ? sizes.indexOf(cur) : -1;
   return i >= 0 && i + 1 < sizes.length ? sizes[i + 1] : null;
+}
+
+// ---------------------------------------------------------------------------------------------
+// One building (state.site === 'building'): rooms on a blueprint (js/blueprint.js) instead of
+// tiles and cellars. A facility stands in a room; the room's squares must fit its size.
+
+/** The squares a facility needs: its size's space (a system's), or its own `squares` (9 if none). */
+export function squaresNeeded(ctx, def, sizeId = null) {
+  if (ctx.sys) {
+    const z = ctx.sys.sizes.find((x) => x.id === (sizeId || def.size));
+    return z ? Math.ceil((Number(z.space) || 0) * (Number(ctx.sys.space_squares) || 1)) : 0;
+  }
+  return Number(def.squares ?? 9);
+}
+
+/** What a room too small for its facility does: refuse, warn or nothing (the DM's choice, else the rules'). */
+export function fitMode(state, ctx) {
+  return state.settings.fit || (ctx.sys ? ctx.sys.room_fit : ctx.engine.room_fit) || 'refuse';
+}
+
+/** Does a room fit a facility (of a size)? { ok, need, have, mode }. */
+export function roomFit(state, ctx, def, room, sizeId = null, future = false) {
+  const need = squaresNeeded(ctx, def, sizeId);
+  const have = room ? areaOfRoom(room, future) : 0;
+  const mode = fitMode(state, ctx);
+  return { ok: mode !== 'refuse' || have >= need, short: mode !== 'off' && have < need, need, have, mode };
+}
+
+/** A blueprint room by its place key. */
+export const roomOf = (state, key) => (state.plan ? state.plan.rooms[roomIdOf(key)] || null : null);
+
+const ROOM_KIND_COST = { room: 1, tower: 2, yard: 0.5 };
+/** What raising `squares` squares of a kind of room costs, in coin. */
+export function roomCost(ctx, kind, squares) {
+  if (!ctx.toggles.costs) return 0;
+  const per = ctx.engine.room_cost_per_square ?? (ctx.sys ? 0 : ctx.engine.dig_cost_per_cell ?? 2);
+  return Math.round(per * squares * (ROOM_KIND_COST[kind] ?? 1) * 10) / 10;
+}
+/** The days raising them takes. */
+export function roomDays(ctx, kind, squares) {
+  if (!ctx.toggles.buildtime) return 0;
+  const per = ctx.engine.room_days_per_square ?? (ctx.sys ? 0 : 0.25);
+  return Math.ceil(per * squares * (ROOM_KIND_COST[kind] ?? 1));
 }
 
 /** A character's level (the system's starting level until the DM sets it). */
@@ -277,6 +340,11 @@ export const facDef = (ctx, f) => ctx.cat.facilities[f.type];
 
 /** A facility's area: its tiles above, or its rooms' cells / 9 below. */
 export function areaOf(state, f) {
+  if (f.at[0].startsWith('r:')) {
+    // One building: how many times its room holds the squares it needs (at least once).
+    const room = roomOf(state, f.at[0]);
+    return Math.max(1, Math.floor((room ? areaOfRoom(room) : 0) / (f.per || 9)));
+  }
   if (f.view === 'above') return f.at.length;
   const bs = belowState(state.below);
   let n = 0;
@@ -372,7 +440,12 @@ function unitPlan(state, ctx, standalone, host = null) {
 
 export const gateOf = (state) => {
   const keep = Object.values(state.facilities).find((f) => f.type === 'keep');
-  return keep ? seatOf(keep) : aKey(0, 0);
+  if (keep) return seatOf(keep);
+  if (state.site === 'building') {
+    const e = links(state.plan).entrance ?? roomList(state.plan)[0]?.id;
+    return e ? roomKey(e) : 'r:1';
+  }
+  return aKey(0, 0);
 };
 
 /**
@@ -516,7 +589,15 @@ function progressBuilding(state, ctx) {
     }
     if (f.pending) {
       f.pending.left = Math.max(0, f.pending.left - 1);
-      if (!f.pending.left && f.pending.size) {
+      if (!f.pending.left && f.pending.rid) {
+        // One building: the room takes its new shape (and the facility its next size).
+        const room = state.plan.rooms[f.pending.rid];
+        if (room?.grow) { room.rects = room.grow; delete room.grow; }
+        if (f.pending.size) f.size = f.pending.size;
+        logLine(state, { t: 'enlarged', fid: f.id, type: f.type, ...(f.pending.size ? { size: f.size } : { area: areaOf(state, f) }) });
+        f.pending = null;
+        changed = true;
+      } else if (!f.pending.left && f.pending.size) {
         f.size = f.pending.size;
         logLine(state, { t: 'enlarged', fid: f.id, type: f.type, size: f.size });
         f.pending = null;
@@ -527,6 +608,13 @@ function progressBuilding(state, ctx) {
         f.pending = null;
         changed = true;
       }
+    }
+  }
+  if (state.site === 'building') {
+    for (const room of roomList(state.plan)) {
+      if (!room.left) continue;
+      room.left = Math.max(0, room.left - 1);
+      if (!room.left) { logLine(state, { t: 'raised', rid: room.id, kind: room.kind }); changed = true; }
     }
   }
   return changed;
@@ -965,7 +1053,7 @@ export function defenseOf(state, ctx, from = 'wilds') {
     total += n;
   }
   // Tenants take up arms.
-  if (!deep) {
+  if (!deep && state.site !== 'building') {
     for (const land of ctx.cat.lands) {
       if (!land.defense) continue;
       const tiles = Object.values(aboveState(state.above).tiles).filter((t) => land.tiles.some((w) => tileWords(t).includes(w))).length;
@@ -1056,6 +1144,17 @@ export function canBuild(state, ctx, type, key, owner = null) {
   const def = ctx.cat.facilities[type];
   if (!def) return { ok: false, why: 'unknown' };
   if (facilityAt(state, key)) return { ok: false, why: 'taken' };
+  let fit = null;
+  if (key.startsWith('r:')) {
+    // One building: a room of the kind it asks for, big enough (or the DM lets it pass with a warning).
+    const room = roomOf(state, key);
+    if (!room) return { ok: false, why: 'nothing' };
+    if (room.left || room.grow) return { ok: false, why: 'busy' };
+    const rooms = roomsFor(def, ctx.sys);
+    if (!roomTakes(rooms, room)) return { ok: false, why: 'room', rooms };
+    fit = roomFit(state, ctx, def, room);
+    if (!fit.ok) return { ok: false, why: 'fit', need: fit.need, have: fit.have };
+  } else {
   const above = key.startsWith('a:');
   if ((above && def.where === 'below') || (!above && def.where === 'above')) return { ok: false, why: 'where' };
   if (above) {
@@ -1067,17 +1166,19 @@ export function canBuild(state, ctx, type, key, owner = null) {
     const p = belowState(state.below).pieces[Number(key.slice(2))];
     if (!p || (!def.seat.includes(p.kind) && !(def.seat.includes('any') && (PIECES[p.kind]?.room || p.kind === 'stairs')))) return { ok: false, why: 'seat' };
   }
+  }
   if (def.unique && facilitiesOf(state, type).length) return { ok: false, why: 'unique' };
   for (const r of def.requires || []) if (!readyCount(state, r)) return { ok: false, why: 'requires', requires: r };
   const g = gate(state, ctx, type, owner);
   if (!g.ok) return g;
-  return { ok: true };
+  return fit ? { ok: true, fit } : { ok: true };
 }
 
 /** Places a facility could grow into: tiles next to its tiles, or rooms joined to its rooms. */
 export function enlargeSpots(state, ctx, f) {
   const def = facDef(ctx, f);
   const out = [];
+  if (f.at[0].startsWith('r:')) return out; // one building: a room grows on the plan instead
   if (f.view === 'above') {
     const ds = aboveState(state.above);
     for (const k of f.at) {
@@ -1183,18 +1284,24 @@ function run(state, ctx, cmd, by) {
       if (ctx.sys && owner && !state.characters.some((c) => c.id === owner)) fail('who', 'No such character');
       const ok = canBuild(state, ctx, cmd.type, cmd.at, owner);
       if (!ok.ok) fail(ok.why, ok.why === 'level' ? `A ${def.name} needs level ${ok.need} (this character is level ${ok.level})` : ok.why === 'count' ? `At level ${ok.level} a character may have ${ok.may} of these (they have ${ok.have})` : `Cannot build a ${def.name} there (${ok.why}${ok.requires ? `: needs ${ok.requires}` : ''})`, ok);
-      pay(state, ctx, def.build);
+      const room = cmd.at.startsWith('r:') ? roomOf(state, cmd.at) : null;
+      // A room only drawn on the plan is raised with its facility: its squares are paid too.
+      const shell = room && !room.built ? areaOfRoom(room) : 0;
+      pay(state, ctx, shell ? { ...def.build, Coin: (def.build.Coin || 0) + roomCost(ctx, room.kind, shell) } : def.build);
       const id = `f${state.nextId++}`;
-      const days = ctx.toggles.buildtime ? def.build.days || 0 : 0;
-      state.facilities[id] = { id, type: cmd.type, owner, view: cmd.at.startsWith('a:') ? 'above' : 'below', at: [cmd.at], status: days ? 'building' : 'ready', left: days, order: null, pending: null };
+      const days = Math.max(ctx.toggles.buildtime ? def.build.days || 0 : 0, shell ? roomDays(ctx, room.kind, shell) : 0);
+      const view = room ? (room.s < 0 ? 'below' : 'above') : cmd.at.startsWith('a:') ? 'above' : 'below';
+      state.facilities[id] = { id, type: cmd.type, owner, view, at: [cmd.at], status: days ? 'building' : 'ready', left: days, order: null, pending: null };
+      if (room) { room.built = true; Object.assign(state.facilities[id], { per: squaresNeeded(ctx, def) || 9, total: days }); }
       if (ctx.sys) Object.assign(state.facilities[id], { size: def.size || null, task: null });
-      say({ t: 'build', fid: id, type: cmd.type, days, by });
+      say({ t: 'build', fid: id, type: cmd.type, days, by, ...(ok.fit?.short ? { fit: { need: ok.fit.need, have: ok.fit.have } } : {}) });
       break;
     }
     case 'enlarge': {
       const f = fac(cmd.fid);
       canTouch(state, f, by);
       if (f.status !== 'ready' || f.pending) fail('busy', 'Finish building it first');
+      if (f.at[0].startsWith('r:')) { say(...enlargeRoom(state, ctx, f, cmd, by)); break; }
       if (ctx.sys?.sizes.length && !cmd.at) {
         // A bastion system's facility grows into the next size.
         const def = facDef(ctx, f);
@@ -1212,6 +1319,21 @@ function run(state, ctx, cmd, by) {
       const days = ctx.toggles.buildtime ? (def.enlarge || def.build).days || 0 : 0;
       if (days) f.pending = { at: cmd.at, left: days }; else f.at.push(cmd.at);
       say({ t: 'enlarge', fid: f.id, type: f.type, days, by });
+      break;
+    }
+    case 'plan': say(...planCommand(state, ctx, cmd, by)); break;
+    case 'raise': {
+      // A room of the plan built with no facility in it (a passage, a stair hall, a yard's wall).
+      if (state.site !== 'building') fail('site', 'This bastion is not one building');
+      const room = state.plan.rooms[cmd.rid] || fail('noroom', 'No such room');
+      if (room.built) fail('built', 'It is built already');
+      const n = areaOfRoom(room);
+      pay(state, ctx, { Coin: roomCost(ctx, room.kind, n) });
+      const days = roomDays(ctx, room.kind, n);
+      room.built = true;
+      room.left = days;
+      if (days) room.total = days;
+      say({ t: 'raise', rid: room.id, kind: room.kind, n, days, by });
       break;
     }
     case 'demolish': {
@@ -1365,6 +1487,10 @@ function run(state, ctx, cmd, by) {
         if (!(k in ctx.params)) fail('param', `Unknown parameter ${k}`);
         if (v === null) delete state.settings.params[k]; else state.settings.params[k] = v;
       }
+      if (cmd.fit !== undefined) {
+        if (cmd.fit !== null && !['refuse', 'warn', 'off'].includes(cmd.fit)) fail('fit', 'refuse, warn or off');
+        if (cmd.fit === null) delete state.settings.fit; else state.settings.fit = cmd.fit;
+      }
       if (cmd.turnDays !== undefined) {
         const n = Math.round(Number(cmd.turnDays));
         if (!(n >= 1 && n <= 90)) fail('days', 'A turn is 1 to 90 days');
@@ -1455,6 +1581,204 @@ function run(state, ctx, cmd, by) {
       fail('op', `Unknown command ${cmd.op}`);
   }
   return lines;
+}
+
+// ---------------------------------------------------------------------------------------------
+// The blueprint's commands (one building)
+
+const sameCells = (a, b) => a.length === b.length && a.every(([x, y], i) => x === b[i][0] && y === b[i][1]);
+const facilityIn = (state, rid) => Object.values(state.facilities).find((f) => f.at[0] === roomKey(rid)) || null;
+const shapeFail = (p) => fail(p.code === 'overlap' ? 'overlap' : 'shape', {
+  kind: 'Not a kind of room', storey: 'No such storey', yardUp: 'A yard is open ground: it stays on the ground floor', rects: 'Not a shape', grid: 'It goes off the plan',
+  small: `Too small: at least ${p.min} squares`, apart: 'Its parts must touch', overlap: 'It overlaps another room', float: 'Nothing below to stand on: upper rooms stand on walled rooms',
+  carries: 'A room above rests on it',
+}[p.code] || 'It cannot be drawn there', p);
+
+/**
+ * `plan` changes the blueprint: `do` is room (a new room: s, kind, rects, name), shape (id,
+ * rects: move, resize, add or take away a part), remove (id), open (s, x, y, d, t: a door,
+ * arch, window or gate on a wall, or t null to take it away), stairs (s, x, y, on), style
+ * (style, id: the whole building or one room's wing), name (id, name), or import (plan: a whole
+ * blueprint, e.g. from Dwellings, before anything but the keep is built). Drawing is planning:
+ * it costs nothing, except reshaping a room already built (its new squares).
+ */
+function planCommand(state, ctx, cmd, by) {
+  if (state.site !== 'building') fail('site', 'This bastion is not one building');
+  const plan = structuredClone(state.plan);
+  const lines = [];
+  const int = (v) => (Number.isInteger(v) ? v : fail('args', 'Whole numbers, please'));
+  switch (cmd.do) {
+    case 'room': {
+      const kind = cmd.kind || 'room';
+      const s = int(cmd.s ?? 0);
+      const p = shapeProblem(plan, { s, kind, rects: cmd.rects });
+      if (p) shapeFail(p);
+      const id = plan.next++;
+      plan.rooms[id] = { id, s, kind, rects: cmd.rects.map((r) => r.slice()), name: String(cmd.name || '').slice(0, 40), built: false, left: 0 };
+      lines.push({ t: 'planned', rid: id, kind, s, n: areaOfRoom(plan.rooms[id]), by });
+      break;
+    }
+    case 'shape': {
+      const room = plan.rooms[cmd.id] || fail('noroom', 'No such room');
+      if (room.left || room.grow) fail('busy', 'It is being built');
+      const f = facilityIn(state, room.id);
+      const before = cellsOf(room);
+      const after = rectCells(cmd.rects || []);
+      if (f && !sameCells(before, after)) fail('use', 'A room with a facility grows from the facility (Enlarge)');
+      const p = shapeProblem(plan, { id: room.id, s: room.s, kind: room.kind, rects: cmd.rects });
+      if (p) shapeFail(p);
+      const had = new Set(before.map(([x, y]) => `${x},${y}`));
+      const added = after.filter(([x, y]) => !had.has(`${x},${y}`)).length;
+      if (room.built && added) {
+        pay(state, ctx, { Coin: roomCost(ctx, room.kind, added) });
+        const days = roomDays(ctx, room.kind, added);
+        if (days) { room.left = days; room.total = days; }
+      }
+      room.rects = cmd.rects.map((r) => r.slice());
+      lines.push({ t: 'reshaped', rid: room.id, n: after.length, by });
+      break;
+    }
+    case 'remove': {
+      const room = plan.rooms[cmd.id] || fail('noroom', 'No such room');
+      if (facilityIn(state, room.id)) fail('use', 'A facility stands in it: demolish it first');
+      delete plan.rooms[room.id];
+      lines.push({ t: 'unplanned', rid: room.id, kind: room.kind, by });
+      break;
+    }
+    case 'open': {
+      const e = edgeOf(int(cmd.x), int(cmd.y), cmd.d) || fail('args', 'A side: n, e, s or w');
+      const s = int(cmd.s ?? 0);
+      plan.open = plan.open.filter((o) => !(o.s === s && o.x === e.x && o.y === e.y && o.d === e.d));
+      if (cmd.t) {
+        const o = { s, x: e.x, y: e.y, d: e.d, t: cmd.t };
+        const why = openingProblem(plan, o);
+        if (why) fail('opening', {
+          kind: 'Not a kind of opening', storey: 'No such storey', inside: 'That is inside a room', nowall: 'There is no wall there', outdoorUp: 'A door out is on the ground floor (or a window up here)',
+          outside: 'An arch joins two rooms', cellarWindow: 'No windows below ground', yardWindow: 'A yard has no walls of its own for a window', innerWindow: 'A window looks outside or onto a yard',
+          gateUp: 'A gate is on the ground floor', gateInside: 'A gate leads outside',
+        }[why] || 'Not there', { why });
+        plan.open.push(o);
+        plan.open.sort((a, b) => a.s - b.s || a.y - b.y || a.x - b.x || a.d.localeCompare(b.d));
+      }
+      lines.push({ t: 'opening', s, t2: cmd.t || null, by });
+      break;
+    }
+    case 'stairs': {
+      const st = { s: int(cmd.s ?? 0), x: int(cmd.x), y: int(cmd.y) };
+      plan.stairs = plan.stairs.filter((o) => !(o.s === st.s && o.x === st.x && o.y === st.y));
+      if (cmd.on !== false) {
+        const why = stairsProblem(plan, st);
+        if (why) fail('stairs', why === 'noRoomAbove' ? 'Stairs lead up into a room: draw one above first' : why === 'noRoomBelow' ? 'Stairs start in a walled room' : 'No storey there', { why });
+        plan.stairs.push(st);
+        plan.stairs.sort((a, b) => a.s - b.s || a.y - b.y || a.x - b.x);
+      }
+      lines.push({ t: 'stairs', s: st.s, on: cmd.on !== false, by });
+      break;
+    }
+    case 'style': {
+      if (!STYLES.includes(cmd.style) && !(cmd.id && cmd.style === null)) fail('style', 'Unknown style');
+      if (cmd.id) {
+        const room = plan.rooms[cmd.id] || fail('noroom', 'No such room');
+        const f = facilityIn(state, room.id);
+        if (f) canTouch(state, f, by);
+        if (cmd.style) room.style = cmd.style; else delete room.style;
+      } else {
+        if (by !== DM) fail('dm', 'Only the Dungeon Master can do that');
+        plan.style = cmd.style;
+      }
+      lines.push({ t: 'styled', style: cmd.style, rid: cmd.id || null, by });
+      break;
+    }
+    case 'name': {
+      const room = plan.rooms[cmd.id] || fail('noroom', 'No such room');
+      room.name = String(cmd.name || '').slice(0, 40);
+      break;
+    }
+    case 'import': {
+      if (by !== DM) fail('dm', 'Only the Dungeon Master can do that');
+      const facs = Object.values(state.facilities);
+      if (facs.some((f) => !facDef(ctx, f)?.start)) fail('built', 'Import a plan before building anything but the keep');
+      const src = cmd.plan || fail('args', 'No plan');
+      const fresh = { ...newPlan(STYLES.includes(src.style) ? src.style : plan.style), rooms: {} };
+      for (const r of [...(src.rooms || [])].sort((a, b) => a.id - b.id)) {
+        const p = shapeProblem(fresh, { s: r.s, kind: r.kind || 'room', rects: r.rects });
+        if (p) shapeFail(p);
+        const id = fresh.next++;
+        fresh.rooms[id] = { id, s: r.s, kind: r.kind || 'room', rects: r.rects.map((x) => x.slice()), name: String(r.name || '').slice(0, 40), built: false, left: 0 };
+      }
+      fresh.open = (src.open || []).map((o) => ({ s: o.s, x: o.x, y: o.y, d: o.d, t: o.t }));
+      fresh.stairs = (src.stairs || []).map((o) => ({ s: o.s, x: o.x, y: o.y }));
+      // The keep moves to the largest ground-floor room that fits it, which is built.
+      const keep = facs.find((f) => facDef(ctx, f)?.start);
+      if (keep) {
+        const def = facDef(ctx, keep);
+        const home = roomList(fresh).filter((r) => r.s === 0 && roomTakes(roomsFor(def, ctx.sys), r) && roomFit(state, ctx, def, r).ok).sort((a, b) => areaOfRoom(b) - areaOfRoom(a) || a.id - b.id)[0];
+        if (!home) fail('fit', 'No room on its ground floor is big enough for the keep');
+        home.built = true;
+        keep.at = [roomKey(home.id)];
+      }
+      Object.assign(plan, fresh);
+      lines.push({ t: 'imported', rooms: Object.keys(fresh.rooms).length, by });
+      break;
+    }
+    default: fail('op', `Unknown plan change ${cmd.do}`);
+  }
+  const gone = prune(plan);
+  const p = supportProblem(plan);
+  if (p) shapeFail(p);
+  if (gone.open || gone.stairs) lines.push({ t: 'pruned', ...gone });
+  state.plan = tidy(plan);
+  return lines;
+}
+
+/** Enlarging a facility of one building: its room grows on the plan (cmd.rects, its new shape). */
+function enlargeRoom(state, ctx, f, cmd, by) {
+  const room = roomOf(state, f.at[0]) || fail('noroom', 'No such room');
+  if (room.left || room.grow) fail('busy', 'It is being built');
+  const def = facDef(ctx, f);
+  const p = shapeProblem(state.plan, { id: room.id, s: room.s, kind: room.kind, rects: cmd.rects });
+  if (p) shapeFail(p);
+  const before = cellsOf(room);
+  const after = rectCells(cmd.rects);
+  const has = new Set(after.map(([x, y]) => `${x},${y}`));
+  if (!before.every(([x, y]) => has.has(`${x},${y}`))) fail('shrink', 'An enlarged room keeps all its squares');
+  const added = after.length - before.length;
+  if (added <= 0) fail('same', 'Draw it bigger');
+  // Above it: a room may not stand over the new part's... (supports are checked below).
+  const cost = { Coin: roomCost(ctx, room.kind, added) };
+  let days = roomDays(ctx, room.kind, added);
+  let size = null;
+  if (ctx.sys?.sizes.length) {
+    // A bastion system's facility grows into its next size when the room is big enough for it.
+    const next = nextSize(ctx, f);
+    const cat = ctx.sys.categories[def.category];
+    if (next && cat?.enlarge !== false && (fitMode(state, ctx) !== 'refuse' || after.length >= squaresNeeded(ctx, def, next.id))) {
+      size = next.id;
+      for (const [k, v] of Object.entries(next.enlarge || {})) if (k !== 'days') cost[k] = (cost[k] || 0) + v;
+      days = Math.max(days, ctx.toggles.buildtime ? next.enlarge.days || 0 : 0);
+    }
+  } else {
+    // OpenBastion's own: each further area costs the facility's enlarging.
+    const dA = Math.max(1, Math.floor(after.length / (f.per || 9))) - areaOf(state, f);
+    if (dA > 0) {
+      const e = def.enlarge || def.build;
+      for (const [k, v] of Object.entries(e)) if (k !== 'days') cost[k] = (cost[k] || 0) + v * dA;
+      days = Math.max(days, ctx.toggles.buildtime ? e.days || 0 : 0);
+    }
+  }
+  pay(state, ctx, cost);
+  const plan = structuredClone(state.plan);
+  plan.rooms[room.id].grow = cmd.rects.map((r) => r.slice());
+  const sp = supportProblem(plan);
+  if (sp) shapeFail(sp);
+  if (days) {
+    state.plan.rooms[room.id].grow = cmd.rects.map((r) => r.slice());
+    f.pending = { rid: room.id, left: days, total: days, ...(size ? { size } : {}) };
+  } else {
+    state.plan.rooms[room.id].rects = cmd.rects.map((r) => r.slice());
+    if (size) f.size = size;
+  }
+  return [{ t: 'enlarge', fid: f.id, type: f.type, days, by, n: after.length, ...(size ? { size } : {}) }];
 }
 
 /** Replays a bastion from its first state and commands; returns the state. */

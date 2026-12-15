@@ -398,6 +398,9 @@ storage_per_area = $storage_per_area
 tile_cost = $tile_cost
 village_cost = $village_cost
 dig_cost_per_cell = $dig_cost_per_cell
+room_fit = "refuse"                # one building: a room too small for its facility is refused
+room_cost_per_square = $dig_cost_per_cell
+room_days_per_square = 0.25
 repair_share = 0.25
 start_season_day = 90
 

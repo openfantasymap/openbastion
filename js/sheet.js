@@ -3,7 +3,8 @@
 // render it too; style.css's print rules lay it out for paper, in black and white.
 import { t, tr, num, getLang } from './i18n.js';
 import { lineText, resName, facName, defenderName, charName, sizeName } from './text.js';
-import { abovePlan, belowPlan } from './plan.js';
+import { abovePlan, belowPlan, storeyPlan, storeysOf, storeyName } from './plan.js';
+import { rectCells } from './blueprint.js';
 import { defenseOf, areaOf, staffAt, staffRoom, facDef, seasonOf, turnDays, housing, storageCap, sizeOf, levelOf } from './engine.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -27,7 +28,7 @@ export function sheetHTML(state, ctx, { images = {}, turns = 12 } = {}) {
   // Plans drawn in black and white (js/plan.js); a picture may be given instead.
   const map = (src, svg, label, cls) => `<figure class="sh-map ${cls}">${src ? `<img src="${src}" alt="${esc(label)}">` : svg ? `<div class="sh-plan">${svg}</div>` : `<div class="sh-noimg">${esc(label)}</div>`}<figcaption>${esc(label)}</figcaption></figure>`;
   let plans = { above: null, below: null };
-  try { plans = { above: abovePlan(state, ctx), below: belowPlan(state, ctx) }; } catch { /* a picture-less sheet */ }
+  if (state.site !== 'building') try { plans = { above: abovePlan(state, ctx), below: belowPlan(state, ctx) }; } catch { /* a picture-less sheet */ }
   const status = (f) => (f.status === 'building' || f.status === 'repairing' ? t(`status_${f.status}`, { n: f.left }) : t(`status_${f.status}`));
   const log = state.log.slice(-turns).reverse();
   return `<article class="sheet" lang="${getLang()}">
@@ -40,7 +41,7 @@ export function sheetHTML(state, ctx, { images = {}, turns = 12 } = {}) {
       </div>
       <div class="sh-score"><b>${num(state.stores['Bastion.Renown'] || 0)}</b><span>${t('renown')}</span></div>
     </header>
-    <div class="sh-maps">${map(images.above, plans.above, t('above'), 'above')}${map(images.below, plans.below, t('below'), 'below')}</div>
+    ${state.site === 'building' ? buildingMaps(state, ctx, images, map) : `<div class="sh-maps">${map(images.above, plans.above, t('above'), 'above')}${map(images.below, plans.below, t('below'), 'below')}</div>`}
     <div class="sh-cols">
       <section>
         <h2>${L('Facilities', 'Strutture')} (${facs.length})</h2>
@@ -50,7 +51,7 @@ export function sheetHTML(state, ctx, { images = {}, turns = 12 } = {}) {
           const room = staffRoom(state, ctx, f);
           const at = staffAt(state, f.id);
           const st = ['skilled', 'untrained'].filter((r) => room[r]).map((r) => `${at.filter((s) => s.role === r).length}/${room[r]} ${t(r)}`).join(', ') || '—';
-          return `<tr><td>${esc(tr(d))}${f.owner ? ` <small>(${esc(charName(state, f.owner))})</small>` : ''}<br><small>${f.view === 'above' ? t('above') : t('below')}</small></td><td>${areaOf(state, f)}</td><td>${esc(f.order ? tr(d.orders[f.order]) : '—')}</td><td>${st}</td><td>${esc(status(f))}</td></tr>`;
+          return `<tr><td>${esc(tr(d))}${f.owner ? ` <small>(${esc(charName(state, f.owner))})</small>` : ''}<br><small>${f.at[0].startsWith('r:') ? esc(roomWhere(state, f)) : f.view === 'above' ? t('above') : t('below')}</small></td><td>${areaOf(state, f)}</td><td>${esc(f.order ? tr(d.orders[f.order]) : '—')}</td><td>${st}</td><td>${esc(status(f))}</td></tr>`;
         }))}
         </tbody></table>`}
         ${sys && state.characters.length ? `<p><small>${esc(state.characters.map((c) => `${c.name}: ${L('level', 'livello')} ${levelOf(state, ctx, c.id)}`).join(' · '))}</small></p>` : ''}
@@ -85,6 +86,25 @@ export function sheetHTML(state, ctx, { images = {}, turns = 12 } = {}) {
       ${Object.keys(e.stores || {}).length ? `<p class="sh-delta">${esc(Object.entries(e.stores).filter(([k]) => !k.includes('Switch')).map(([k, v]) => `${resName(ctx, k)} ${v > 0 ? '+' : ''}${num(v)}`).join(' · '))}</p>` : ''}</div>`).join('') : `<p>${t('noLog')}</p>`}
   </section>
 </article>`;
+}
+
+/** One building: a plan of every storey (a picture of the building first, if one is given). */
+function buildingMaps(state, ctx, images, map) {
+  const L2 = (en, it) => (getLang() === 'it' ? it : en);
+  const storeys = storeysOf(state.plan);
+  let plans = [];
+  try { plans = storeys.map((s) => ({ s, svg: storeyPlan(state, ctx, s) })); } catch { /* a picture-less sheet */ }
+  const style = { stone: L2('stone keep', 'mastio di pietra'), timber: L2('timber hall', 'sala di legno'), dwarven: L2('dwarven hold', 'rocca nanica'), elven: L2('elven spire', 'guglia elfica'), desert: L2('desert fort', 'forte del deserto') }[state.plan.style] || state.plan.style;
+  return `<p class="sh-site">${L2('One building', 'Un solo edificio')}: ${esc(style)} · ${L2('one square is 5 feet', 'un quadretto è 5 piedi')}</p>
+    <div class="sh-maps sh-storeys">${images.building ? map(images.building, null, L2('The building', 'L’edificio'), 'building') : ''}${plans.map((p) => map(null, p.svg, storeyName(p.s, getLang()), `storey s${p.s + 1}`)).join('')}</div>`;
+}
+
+/** Where a facility of one building is: its room and storey. */
+function roomWhere(state, f) {
+  const r = state.plan?.rooms[Number(f.at[0].slice(2))];
+  if (!r) return '';
+  const n = rectCells(r.rects).length;
+  return `${r.name ? `${r.name}, ` : ''}${storeyName(r.s, getLang()).toLowerCase()} · ${n} ${getLang() === 'it' ? 'quadretti' : 'sq'}`;
 }
 
 /** The facilities of a bastion system: category and level, size, order and its work, hirelings. */

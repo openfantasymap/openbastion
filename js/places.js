@@ -14,6 +14,7 @@ import * as Dorf from './dorf/rules.js';
 import * as Delve from './delve/rules.js';
 import { PIECES } from './delve/pieces.js';
 import { BASES } from './dorf/tiles.js';
+import { roomList, roomKey, roomIdOf, links, boundaryRooms } from './blueprint.js';
 
 const cache = { above: null, below: null };
 
@@ -112,6 +113,7 @@ export const WORLD_PLACES = ['w:wilds', 'w:village', 'w:market'];
  * adds the built-in surroundings.
  */
 export function buildGraph(state, { standalone = true, gate = null } = {}) {
+  if (state.site === 'building') return buildingGraph(state, { standalone, gate });
   const ds = aboveState(state.above);
   const bs = belowState(state.below);
   const keys = [];
@@ -149,7 +151,38 @@ export function buildGraph(state, { standalone = true, gate = null } = {}) {
   return { keys, index, graph, gate: gateKey, boundary, above: ds, below: bs };
 }
 
+/**
+ * One building's graph: every room of its plan (`r:<id>`), joined by doors, arches, gates and
+ * stairs; the gate is the keep's room (else the entrance); the wilds touch every room with a wall
+ * on the outside, the village lies beyond the gate.
+ */
+function buildingGraph(state, { standalone, gate }) {
+  const plan = state.plan;
+  const keys = roomList(plan).map((r) => roomKey(r.id));
+  if (standalone) keys.push(...WORLD_PLACES);
+  const index = new Map(keys.map((k, i) => [k, i]));
+  const graph = keys.map(() => []);
+  const link = (a, b) => {
+    const i = index.get(a);
+    const j = index.get(b);
+    if (i === undefined || j === undefined || i === j || graph[i].includes(j)) return;
+    graph[i].push(j);
+    graph[j].push(i);
+  };
+  const L = links(plan, roomIdOf(gate));
+  for (const [a, b] of L.pairs) link(roomKey(a), roomKey(b));
+  const gateKey = gate || (L.entrance ? roomKey(L.entrance) : keys[0] || 'r:1');
+  const boundary = boundaryRooms(plan).map(roomKey);
+  if (standalone) {
+    for (const b of boundary) link('w:wilds', b);
+    link('w:village', gateKey);
+    link('w:market', 'w:village');
+  }
+  for (const g of graph) g.sort((a, b) => a - b);
+  return { keys, index, graph, gate: gateKey, boundary, above: { tiles: {} }, below: { pieces: {}, cells: {} } };
+}
+
 /** Is a place inside the bastion (not one of the world's)? */
-export const inBastion = (k) => k.startsWith('a:') || k.startsWith('b:');
+export const inBastion = (k) => k.startsWith('a:') || k.startsWith('b:') || k.startsWith('r:');
 
 export { BASES, PIECES };
