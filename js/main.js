@@ -826,6 +826,9 @@ function refreshSpots() {
   if (!state || isBuilding()) return;
   spots = new Map();
   const m = ui.mode[ui.view];
+  // Leaving a one-building bastion for a countryside one: the page still shows the plan or the
+  // house until enterSite() turns it to the land, and they have no spots.
+  if (!m) return;
   if (ui.view === 'above') {
     if (m.t === 'lay') for (const s of aboveSpots(state.above, m.kind)) spots.set(`${s.q},${s.r}`, s.rots);
     if (m.t === 'enlarge') {
