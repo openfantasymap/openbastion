@@ -34,6 +34,7 @@ import { createSignIn, CLIENT_ID, describe as describeToken } from './oidc.js';
 import { LiliensternHTTP, createParty as tabulaCreate, takeSeat as tabulaSeat, invite as tabulaInvite } from '../vendor/tabula/lilienstern.js';
 import { detectFormat } from '../vendor/tabula/projection.js';
 import { keepForOffline } from './install.js';
+import { loadWithRetry } from './retry.js';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -67,7 +68,8 @@ let room = null;
 // ---------------------------------------------------------------------------------------------
 // Rules
 
-const readText = async (p) => { const r = await fetch(p); if (!r.ok) throw new Error(`${p}: ${r.status}`); return r.text(); };
+// The rules' files: retried like the models (retry.js), but a file still missing stops the game.
+const readText = (p) => loadWithRetry(p, async (u) => { const r = await fetch(u); if (!r.ok) throw new Error(`${u}: ${r.status}`); return r.text(); }, () => { throw new Error(`${p}: could not be loaded`); });
 
 /** A shipped alternative's name, from its manifest. */
 const altName = (a) => { try { const m = compileRules(makeSet([a]), {}).packages.find((p) => p.id === packageId(a)); return tr(m) || packageId(a); } catch { return packageId(a); } };
@@ -2442,7 +2444,7 @@ $('stores').addEventListener('click', (e) => { const b = e.target.closest('[data
 async function boot() {
   setLang(store.get('openbastion.lang') || (navigator.language || 'en').slice(0, 2));
   $('loadmsg').textContent = t('tagline');
-  SCHEMA = await (await fetch('rules/schema/package.schema.json')).json();
+  SCHEMA = JSON.parse(await readText('rules/schema/package.schema.json'));
   SHIPPED = await readShipped(readText, 'rules');
   ALT = await readAlternatives(readText, 'rules');
   SET = makeSet([]);

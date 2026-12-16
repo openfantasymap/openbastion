@@ -4,7 +4,7 @@
 // hex cells.
 
 import * as THREE from 'three';
-import { GLTFLoader } from '../../vendor/jsm/loaders/GLTFLoader.js';
+import { loadGLTF } from '../loadmodel.js';
 import { BANNERS, BASES, BUILDINGS, PEAK, REGROW, RUIN_LAYOUT_COUNT, ruinLayout } from './tiles.js';
 import { edgeAt, featureAt, fits, groups, hasFeature, key, neighbours, tileAt } from './rules.js';
 import { BOTTOM, SEA, edgeProfile, riverShade, seaGeometry, seaHeight, seaSides } from './shore.js';
@@ -1884,13 +1884,12 @@ export class View {
   }
 
   async load(onProgress) {
-    const loader = new GLTFLoader();
     let done = 0;
     await Promise.all(
       MODELS.map(async (name) => {
         const ruins = name.startsWith('ruins/');
         const glb = name.includes('/'); // the Quaternius and Kenney kits come as GLB, each in its folder
-        const gltf = await loader.loadAsync(`models/${name}.${glb ? 'glb' : 'gltf'}`);
+        const gltf = await loadGLTF(`models/${name}.${glb ? 'glb' : 'gltf'}`);
         if (ruins) restyleRuin(gltf.scene);
         if (name.startsWith('hexkit/')) clipGround(gltf.scene, HEXKIT[name.slice(7)]);
         if (name.startsWith('nature/')) restyleNature(gltf.scene);

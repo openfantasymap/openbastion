@@ -6,7 +6,7 @@
 // raid, lit windows by night. A cutaway shows one storey from above. Walls, floors and roofs are a
 // few merged meshes per material; furniture is instanced: smooth on a phone.
 import * as THREE from 'three';
-import { GLTFLoader } from '../../vendor/jsm/loaders/GLTFLoader.js';
+import { loadGLTF } from '../loadmodel.js';
 import { mergeGeometries } from '../../vendor/jsm/utils/BufferGeometryUtils.js';
 import { roomList, cellsOf, storeyMap, enclosed, roomAt, cellsToRects, STOREYS } from '../blueprint.js';
 import { parts, placeFurniture, setFor } from './furnish.js';
@@ -806,12 +806,11 @@ export class BuildingView {
   }
 
   fetchModels(names) {
-    const loader = new GLTFLoader();
     for (const name of names) {
       if (this.loading.has(name)) continue;
       const def = this.furnishing.models[name];
       if (!def) { this.templates[name] = []; continue; }
-      const p = loader.loadAsync(`models/${def.file}`).then((gltf) => {
+      const p = loadGLTF(`models/${def.file}`).then((gltf) => {
         gltf.scene.updateMatrixWorld(true);
         const partsOf = [];
         gltf.scene.traverse((o) => { if (o.isMesh) partsOf.push({ geometry: o.geometry, material: o.material, matrix: o.matrixWorld.clone(), scale: def.scale }); });

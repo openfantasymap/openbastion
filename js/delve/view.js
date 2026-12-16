@@ -4,7 +4,8 @@
 // piece and the doorways it can go, and turns screen points into grid cells.
 
 import * as THREE from 'three';
-import { GLTFLoader } from '../../vendor/jsm/loaders/GLTFLoader.js';
+import { loadGLTF } from '../loadmodel.js';
+import { loadWithRetry } from '../retry.js';
 import { clone as cloneSkinned } from '../../vendor/jsm/utils/SkeletonUtils.js';
 import { mergeGeometries } from '../../vendor/jsm/utils/BufferGeometryUtils.js';
 import { PIECES } from './pieces.js';
@@ -263,7 +264,13 @@ function corridorBits(p, style, R) {
 
 // KayKit's texture, repainted once (KAYKIT_REPAINT) and shared by every KayKit model.
 async function kaykitTexture() {
-  const img = await new THREE.ImageLoader().loadAsync('models/kaykit/dungeon_texture.png');
+  const img = await loadWithRetry('models/kaykit/dungeon_texture.png', (u) => new THREE.ImageLoader().loadAsync(u), () => {
+    // Without the texture the KayKit pieces are plain grey, and the game goes on.
+    const g = document.createElement('canvas');
+    g.width = 8; g.height = 4;
+    const x = g.getContext('2d'); x.fillStyle = '#8a8580'; x.fillRect(0, 0, 8, 4);
+    return g;
+  });
   const c = document.createElement('canvas');
   c.width = img.width;
   c.height = img.height;
@@ -366,7 +373,6 @@ export class View {
   }
 
   async load(onProgress) {
-    const loader = new GLTFLoader();
     const jobs = [];
     for (const style of ['dungeon', 'cave']) for (const m of KIT) jobs.push([`${style}/${m}`, `models/${style}/${m}.glb`, true]);
     for (const m of PROPS) jobs.push([m, `models/props/${m}.glb`, false]);
@@ -382,7 +388,7 @@ export class View {
     const kaykit = await kaykitTexture();
     let done = 0;
     await Promise.all(jobs.map(async ([name, url, kit]) => {
-      const gltf = await loader.loadAsync(url);
+      const gltf = await loadGLTF(url);
       gltf.scene.traverse((o) => {
         if (o.isMesh) {
           o.castShadow = true;

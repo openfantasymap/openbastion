@@ -4,7 +4,7 @@
 // facility's building stands on its tile (OpenDorf's buildings where one fits, a few more KayKit
 // models where none does), and a room below is furnished once a facility works in it.
 import * as THREE from 'three';
-import { GLTFLoader } from '../vendor/jsm/loaders/GLTFLoader.js';
+import { loadGLTF } from './loadmodel.js';
 import { View as DorfView, hexToWorld } from './dorf/view.js';
 import { View as DelveView, CELL } from './delve/view.js';
 import { BUILDINGS } from './dorf/tiles.js';
@@ -99,9 +99,8 @@ export class Views {
       this.above.load((k) => { a = k; report(); }),
       this.below.load((k) => { b = k; report(); }),
     ]);
-    const loader = new GLTFLoader();
     for (const name of EXTRA_MODELS) {
-      const gltf = await loader.loadAsync(`models/${name}.gltf`);
+      const gltf = await loadGLTF(`models/${name}.gltf`);
       gltf.scene.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
       this.above.templates[name] = gltf.scene;
     }

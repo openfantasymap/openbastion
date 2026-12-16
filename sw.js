@@ -14,7 +14,7 @@ const BUILD = '__BUILD__';            // replaced with the commit id when deploy
 const CACHE = `openbastion-${BUILD}`;
 const CORE = [
   './', 'index.html', 'style.css', 'manifest.webmanifest', 'achievements.json',
-  'js/main.js', 'js/views.js', 'js/engine.js', 'js/package.js', 'js/places.js', 'js/script.js', 'js/schema.js', 'js/dice.js',
+  'js/main.js', 'js/views.js', 'js/loadmodel.js', 'js/retry.js', 'js/engine.js', 'js/package.js', 'js/places.js', 'js/script.js', 'js/schema.js', 'js/dice.js',
   'js/party.js', 'js/saves.js', 'js/sheet.js', 'js/text.js', 'js/i18n.js', 'js/realtime.js', 'js/wavedash.js', 'js/install.js',
   'js/blueprint.js', 'js/building/view.js', 'js/building/editor.js', 'js/building/furnish.js', 'js/building/dwellings.js', 'data/furnishing.json',
   'js/book.js', 'js/editor.js', 'js/library.js', 'js/plan.js', 'js/paste.js', 'js/pastebox.js', 'js/extract.js', 'js/openrouter.js', 'openrouter-callback.html',
