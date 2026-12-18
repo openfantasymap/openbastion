@@ -265,6 +265,7 @@ test('a report for a Tabula table: holding.report, the blades model’s table tr
   const raise = trackRaise(st, mark);
   assert.deepEqual(raise.tracks, { heat: 4, rep: 3 }, 'the blades model’s names: heat, wanted, rep, tier, hold');
   assert.equal(raise.event, 'heat');
+  assert.deepEqual(raise.target, { party: true });
   const pcs = scoundrels(st);
   assert.deepEqual(pcs.c1.tracks, { stress: 3, trauma: 0, healing: 0 });
   assert.deepEqual(pcs.c1.conditions, [{ id: 'harm-moderate', label: 'Cut arm' }]);

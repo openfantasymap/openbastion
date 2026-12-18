@@ -49,7 +49,7 @@ export function trackRaise(state, mark) {
   const tracks = {};
   for (const [k, v] of Object.entries(now)) { const d = v - (mark?.tracks?.[k] ?? 0); if (d) tracks[k] = d; }
   if (!Object.keys(tracks).length) return null;
-  return { event: 'heat', target: 'party', tracks, text: Object.entries(tracks).map(([k, d]) => `${k} ${d > 0 ? '+' : ''}${d}`).join(', ') };
+  return { event: 'heat', target: { party: true }, tracks, text: Object.entries(tracks).map(([k, d]) => `${k} ${d > 0 ? '+' : ''}${d}`).join(', ') };
 }
 
 /** For a crew: each scoundrel's canonical values (the `blades` model's), for their sheets. */

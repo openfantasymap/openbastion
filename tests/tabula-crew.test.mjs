@@ -96,6 +96,7 @@ test('a crew\'s lair at a Blades in the Dark table: a score, a downtime, the tur
   const raise = log.find((e) => e.type === 'event.raise');
   assert.ok(raise, 'the table tracks that moved');
   assert.deepEqual(raise.causes, [adv.id]);
+  assert.deepEqual(raise.body.target, { party: true }, 'a target of the protocol\'s shape (common.schema.json#/$defs/target)');
   assert.equal(raise.body.tracks.heat, 4);
   assert.equal(raise.body.tracks.rep, 2);
 
