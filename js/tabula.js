@@ -22,31 +22,31 @@
 // decides) and the sheet patches that follow its transfers. A player's OpenBastion that holds
 // its character's sheet writes the goods sent to it there: it lowers the transfer into a
 // character.patch and proposes it. Sealed handouts are opened with this device's keys.
+//
+// The fold itself is js/replay.js (BastionReplay), pure and shared with other readers. A crew's
+// lair (the Crew and Lair rules) sits at a Forged in the Dark table (model `blades`): its turns
+// are the table's downtime phases, and after each the master also raises the table tracks
+// (heat, wanted, rep, tier, hold) that moved.
 import { LiliensternTable } from '../vendor/tabula/lilienstern.js';
 import { lowerEffects } from '../vendor/tabula/patch.js';
 import { project } from '../vendor/tabula/projection.js';
 import { makeDeviceKeys, deviceFromJwk } from '../vendor/tabula/seal.js';
-import { apply, createBastion, fingerprint, CommandError, DM, rulesRecord } from './engine.js';
+import { DM, rulesRecord, turnDays } from './engine.js';
+import { BastionReplay, ENGINE, daysOf, downtimesOf, toTabula, fromTabula } from './replay.js';
 
-export const ENGINE = 'openbastion/1';
+export { ENGINE, daysOf, downtimesOf, toTabula, fromTabula };
+/** The models of the tables a bastion (dnd-5.2) or a crew's lair (blades) joins. */
 export const MODEL = 'dnd-5.2';
+export const MODELS = ['dnd-5.2', 'blades'];
 
-/** The days a time.advance passes, by the model's calendar (a week is 7 days; a score, none). */
-export function daysOf(model, body) {
-  const units = model?.calendar?.units || [];
-  const days = (unit, depth = 0) => {
-    if (unit === 'day') return 1;
-    const u = units.find((x) => x.id === unit);
-    return u?.base && depth < 8 ? u.base.n * days(u.base.unit, depth + 1) : 0;
-  };
-  return (body.by || []).reduce((a, b) => a + (Number(b.n) || 0) * days(b.unit), 0);
+/**
+ * The table a page was opened for: `?party=<id>` (with `?tabula=<server>`), as Tabula for Foundry
+ * VTT's "Open in OpenBastion" links it; null when absent or not a party id.
+ */
+export function tabulaPartyParam(params) {
+  const p = String(params?.get?.('party') || '').trim();
+  return /^[a-z0-9][a-z0-9-]{0,63}$/.test(p) ? p : null;
 }
-
-/** OpenBastion's item ids (`srd.potion-of-healing`) and Tabula's (`srd:potion-of-healing`). */
-export const toTabula = (id) => id.replace(/^srd\./, 'srd:');
-export const fromTabula = (id) => String(id).replace(/^srd:/, 'srd.');
-
-const clone = (x) => JSON.parse(JSON.stringify(x));
 
 /** This device's keys for sealed handouts and offline entries, kept in `store` (localStorage). */
 export async function deviceKeys(store, user) {
@@ -64,25 +64,18 @@ export async function deviceKeys(store, user) {
 export class TabulaBastion {
   /**
    * `table`: a LiliensternTable (or its options, to make one); `model`: the table's system model
-   * (dnd-5.2); `ctxFor(state)`: compiled rules for a bastion; `onState(state)`: the bastion was
-   * (re)built from the log; `onChange({cmd, lines})`: a command ran; `onNotice(n)`: something to
-   * tell the user; `opts`: switches, as functions: `autoAccept` (players' orders at once),
-   * `autoPatches` (sheet patches after the master's transfers), `reports` (report after advances).
+   * (dnd-5.2, or blades for a crew's lair); `ctxFor(state, rules)`: compiled rules for a bastion
+   * (and the rules record of its attach); `onState(state)`: the bastion was (re)built from the
+   * log; `onChange({cmd, lines})`: a command ran; `onNotice(n)`: something to tell the user;
+   * `opts`: switches, as functions: `autoAccept` (players' orders at once), `autoPatches` (sheet
+   * patches after the master's transfers), `reports` (report after advances).
    */
   constructor({ table, model, ctxFor, onState = () => {}, onChange = () => {}, onNotice = () => {}, opts = {} }) {
     this.table = table instanceof LiliensternTable ? table : new LiliensternTable(table);
     Object.assign(this, { model, ctxFor, onState, onChange, onNotice });
     this.opts = { autoAccept: () => true, autoPatches: () => true, reports: () => true, ...opts };
-    this.state = null;
-    this.holding = null;
-    this.attachEntry = null;
-    this.pending = new Map(); // open proposals this bastion cares about: id -> entry
+    this.replay = new BastionReplay({ model, ctxFor, seats: () => this.st.seats, onState: (s) => this.onState(s), onChange: (x) => this.onChange(x), onNotice: (n) => this.onNotice(n) });
     this.waiting = new Map(); // this device's own proposals: id -> resolve
-    this.fps = new Map(); // advance id -> the bastion's fingerprint after it
-    this.advances = []; // advance ids, in order
-    this.reported = new Set();
-    this.patched = new Set(); // entries a character.patch follows from
-    this.transfers = []; // transfers from the bastion to characters
     this.handouts = new Map();
     this.sent = new Set(); // what this device already sent (reports, characters, decisions, patches)
     this.decisions = new Map(); // proposals decided before anyone waited for them: id -> { ok, why }
@@ -90,13 +83,27 @@ export class TabulaBastion {
     this.table.onEntry((e) => this.fold(e));
   }
 
+  // The replay's state (js/replay.js), as the game reads it.
+  get state() { return this.replay.state; }
+  get holding() { return this.replay.holding; }
+  get attachEntry() { return this.replay.attachEntry; }
+  get pending() { return this.replay.pending; }
+  get fps() { return this.replay.fps; }
+  get advances() { return this.replay.advances; }
+  get reported() { return this.replay.reported; }
+  get patched() { return this.replay.patched; }
+  get transfers() { return this.replay.transfers; }
+  get lastStores() { return this.replay.lastStores; }
+
   get st() { return this.table.st; }
   get role() { return this.table.role; }
   get isMaster() { return this.role === 'master'; }
   get seat() { return this.table.seat; }
   /** The character in this player's seat. */
   get character() { return this.st.seats.find((s) => s.seat === this.seat)?.character || null; }
-  characterOfSeat(seat) { return this.st.seats.find((s) => s.seat === seat)?.character?.id || null; }
+  characterOfSeat(seat) { return this.replay.characterOfSeat(seat); }
+  /** The compiled rules of the bastion at the table. */
+  ctx() { return this.replay.ctx(); }
 
   /** Joins the table: the log folded (the bastion rebuilt from it), the room joined. */
   async connect() {
@@ -112,122 +119,20 @@ export class TabulaBastion {
   // ------------------------------------------------------------------------------- the fold
 
   fold(e) {
-    const ours = (h) => !!this.holding && h === this.holding;
-    if (e.mode === 'propose') {
-      if ((e.type === 'holding.order' && ours(e.body.holding)) || e.type === 'character.patch' || e.type === 'time.advance') this.pending.set(e.id, e);
-      this.soon();
-      return;
-    }
-    switch (e.type) {
-      case 'accept': {
-        const p = this.pending.get(e.body.ref);
-        this.pending.delete(e.body.ref);
-        this.settle(e.body.ref, { ok: true });
-        if (p) this.effect(p, e);
-        break;
-      }
-      case 'reject':
-        this.pending.delete(e.body.ref);
-        this.settle(e.body.ref, { ok: false, why: e.body.why || e.body.code, code: e.body.code });
-        break;
-      case 'holding.report':
-        if (ours(e.body.holding)) {
-          this.reported.add(e.body.through);
-          const mine = this.fps.get(e.body.through);
-          if (mine) this.onNotice({ t: 'report', ok: mine.fingerprint === e.body.fingerprint, fingerprint: e.body.fingerprint, mine: mine.fingerprint });
-          this.lastStores = e.body.stores || this.lastStores;
-        }
-        break;
-      case 'handout.send':
+    if (e.mode !== 'propose') {
+      if (e.type === 'accept') this.settle(e.body.ref, { ok: true });
+      if (e.type === 'reject') this.settle(e.body.ref, { ok: false, why: e.body.why || e.body.code, code: e.body.code });
+      if (e.type === 'handout.send') {
         this.handouts.set(e.id, e);
         this.onNotice({ t: 'handout', id: e.id });
-        break;
-      default:
-        this.effect(e, null);
+      }
     }
+    this.replay.fold(e);
     this.soon();
   }
 
-  /** A committed entry, or an accepted proposal (`acc`: its accept). */
-  effect(e, acc) {
-    for (const c of e.causes || []) if (e.type === 'character.patch') this.patched.add(c);
-    const b = e.body;
-    switch (e.type) {
-      case 'holding.attach':
-        if (!this.holding && b.holding.engine === ENGINE) this.build(e);
-        break;
-      case 'holding.order':
-        if (this.holding && b.holding === this.holding) this.run(b.order, this.byOf(e));
-        break;
-      case 'time.advance': {
-        const days = daysOf(this.model, b);
-        if (!this.state || days <= 0) break;
-        for (let left = days; left > 0; left -= 3650) this.run({ op: 'advance', days: Math.min(left, 3650) }, DM);
-        // What the report of this advance says: the bastion right after it.
-        const st = this.state;
-        const stores = {};
-        for (const [k, v] of Object.entries(st.stores)) if (Number.isFinite(v)) stores[k] = Math.round(v * 100) / 100;
-        const notes = st.log.filter((x) => x.day > st.day - days).flatMap((x) => x.lines.map((l) => String(l.t + (l.label ? `: ${typeof l.label === 'string' ? l.label : l.label.en || ''}` : '')).slice(0, 200))).slice(0, 32);
-        this.fps.set(e.id, { fingerprint: fingerprint(st), tick: st.day, stores, notes });
-        this.advances.push(e.id);
-        break;
-      }
-      case 'resource.transfer': {
-        if (!this.state) break;
-        if (b.from.holding === this.holding) {
-          for (const q of b.items) {
-            if (q.kind === 'currency' && q.id === 'gp') this.run({ op: 'adjust', res: 'Coin', delta: -q.qty, note: 'transfer' }, DM);
-            else if (q.kind === 'item') this.run({ op: 'take', item: fromTabula(q.id), qty: q.qty, to: b.to.character || b.to.seat || 'party' }, DM);
-          }
-          if (b.to.character) this.transfers.push(e);
-        }
-        if (b.to.holding === this.holding) {
-          for (const q of b.items) if (q.kind === 'currency' && q.id === 'gp') this.run({ op: 'deposit', amount: q.qty }, DM);
-        }
-        break;
-      }
-      default:
-    }
-  }
-
-  /** Who an order is by: the master's says (or the Dungeon Master); a player's, their seat's character. */
-  byOf(e) {
-    if ((e.auth?.role || e.from.role) === 'master') return e.body.order.by || DM;
-    return this.characterOfSeat(e.from.seat) || '?';
-  }
-
-  build(e) {
-    const h = e.body.holding;
-    const p = h.init.params || {};
-    try {
-      const ctx = this.ctxFor({ settings: { preset: p.preset || 'keep', toggles: p.toggles || {}, params: p.params || {} } });
-      const st = createBastion(ctx, {
-        id: p.id, seed: h.init.seed, name: h.name, preset: p.preset || 'keep', toggles: p.toggles || {}, params: p.params || {},
-        turnDays: p.turnDays || null, characters: p.characters || [], location: p.location || h.location || {}, site: p.site, style: p.style,
-      });
-      this.holding = h.id;
-      this.attachEntry = e;
-      this.state = st;
-      const theirs = p.rules?.hash;
-      if (theirs && theirs !== rulesRecord(ctx).hash) this.onNotice({ t: 'rules', theirs, ours: rulesRecord(ctx).hash });
-      this.onState(st);
-    } catch (err) {
-      this.onNotice({ t: 'error', message: `the bastion could not be built: ${err.message}` });
-    }
-  }
-
-  run(cmd, by) {
-    if (!this.state) return null;
-    try {
-      const { lines } = apply(this.state, this.ctxFor(this.state), { ...cmd, by });
-      this.onChange({ cmd: { ...cmd, by }, lines });
-      return lines;
-    } catch (err) {
-      if (!(err instanceof CommandError)) throw err;
-      this.onNotice({ t: 'refused', cmd, why: err.message });
-      return null;
-    }
-  }
+  byOf(e) { return this.replay.byOf(e); }
+  run(cmd, by) { return this.replay.run(cmd, by); }
 
   settle(id, r) {
     const w = this.waiting.get(id);
@@ -235,18 +140,9 @@ export class TabulaBastion {
   }
 
   /** Would this command run on the bastion as it is now? (A trial on a copy.) */
-  trial(cmd, by) {
-    if (!this.state) return { ok: false, why: 'No bastion at this table yet' };
-    try {
-      apply(clone(this.state), this.ctxFor(this.state), { ...cmd, by });
-      return { ok: true };
-    } catch (err) {
-      if (!(err instanceof CommandError)) throw err;
-      return { ok: false, why: err.message, code: err.code };
-    }
-  }
+  trial(cmd, by) { return this.replay.trial(cmd, by); }
 
-  // ------------------------------------------------------------------------------- duties
+// ------------------------------------------------------------------------------- duties
 
   soon() {
     if (!this.live || this.scheduled) return;
@@ -292,19 +188,25 @@ export class TabulaBastion {
     if (this.opts.reports()) {
       const last = this.advances.at(-1);
       if (last && !this.reported.has(last)) await once(`report:${last}`, () => this.report(last));
+      if (last && this.fps.get(last)?.tracks && !this.replay.raised.has(last)) await once(`tracks:${last}`, () => this.raiseTracks(last));
     }
   }
 
-  /** (Master) The bastion's report after an advance: fingerprint, stores, their change, the turns' log. */
+  /** (Master) The bastion's report after an advance: fingerprint, stores, their change, the turns' lines. */
   report(through) {
-    const r = this.fps.get(through);
-    const before = this.lastStores || this.attachEntry?.body.holding.init.stores || {};
-    const delta = {};
-    for (const k of new Set([...Object.keys(r.stores), ...Object.keys(before)])) {
-      const d = Math.round(((r.stores[k] || 0) - (before[k] || 0)) * 100) / 100;
-      if (d) delta[k] = d;
-    }
-    return this.table.send('holding.report', { holding: this.holding, through, tick: r.tick, fingerprint: r.fingerprint, stores: r.stores, delta, notes: r.notes }, { to: ['table'] });
+    const { tracks, ...r } = this.fps.get(through);
+    return this.table.send('holding.report', r, { to: ['table'] });
+  }
+
+  /**
+   * (Master) A crew's table tracks (heat, wanted, rep, tier, hold) that an advance moved, as an
+   * `event.raise` of the table's model, when the model has those tracks (blades).
+   */
+  raiseTracks(through) {
+    const t = this.fps.get(through)?.tracks;
+    const known = new Set((this.model?.tableTracks || []).map((x) => x.id));
+    if (!t || !Object.keys(t.tracks).every((k) => known.has(k))) return null;
+    return this.table.send('event.raise', t, { to: ['table'], causes: [through] });
   }
 
   async playerDuties() {
@@ -331,10 +233,11 @@ export class TabulaBastion {
     if (this.holding) throw new Error('This table already has a bastion');
     if (state.history.length) throw new Error('Bring a new bastion to the table: this one already has a history');
     const characters = this.st.seats.filter((s) => s.character).map((s) => ({ id: s.character.id, name: String(s.character.name || s.character.id).slice(0, 40), player: s.user }));
-    const pkg = ctx.packages.find((p) => p.id === 'openbastion') || ctx.packages[0];
-    const hid = id || `bastion-${state.id}`.slice(0, 64);
+    if (this.model?.id === 'blades' && !ctx.crew) throw new Error('A Forged in the Dark table takes a crew\'s lair: start a new game with the Crew and Lair rules');
+    const pkg = ctx.packages.find((p) => p.id === 'openbastion') || ctx.packages.find((p) => p.kind === 'bastion') || ctx.packages[0];
+    const hid = id || `${ctx.crew ? 'lair' : 'bastion'}-${state.id}`.slice(0, 64);
     return this.table.send('holding.attach', { holding: {
-      id: hid, type: 'bastion', name: state.name, engine: ENGINE,
+      id: hid, type: ctx.crew ? 'lair' : 'bastion', name: state.name, engine: ENGINE,
       package: { id: pkg.id, version: pkg.version, origin: 'shipped' }, owners: ['party'],
       init: { seed: state.seed, params: { id: state.id, preset: state.settings.preset, toggles: state.settings.toggles, params: state.settings.params, turnDays: state.settings.turnDays, characters, location: state.location, site: state.site, style: state.plan?.style, rules: rulesRecord(ctx) }, stores: { ...state.stores } },
     } }, { to: ['table'] });
@@ -351,11 +254,15 @@ export class TabulaBastion {
     if (this.isMaster) {
       const by = cmd.by || DM;
       if (cmd.op === 'advance') {
-        await this.table.send('time.advance', { by: [{ unit: 'day', n: Math.round(Number(cmd.days)) }], reason: 'The bastion\'s days' }, { to: ['*'] });
+        // A crew's lair at a Forged in the Dark table: its turns are the table's downtime phases.
+        const downtime = this.state.crew && (this.model?.calendar?.units || []).some((u) => u.id === 'downtime');
+        const td = turnDays(this.state, this.ctx());
+        const by = downtime ? [{ unit: 'downtime', n: Math.max(1, Math.ceil((this.state.day % td + Number(cmd.days)) / td)) }] : [{ unit: 'day', n: Math.round(Number(cmd.days)) }];
+        await this.table.send('time.advance', { by, reason: downtime ? 'The end of a downtime phase' : 'The bastion\'s days' }, { to: ['*'] });
         return { ok: true };
       }
       if (cmd.op === 'take') {
-        const item = this.ctxFor(this.state).cat.items[cmd.item];
+        const item = this.ctx().cat.items[cmd.item];
         const who = cmd.to || (by !== DM ? by : null);
         if (!item || !who) return { ok: false, why: 'Whom is it for?' };
         const t = this.trial(cmd, by);

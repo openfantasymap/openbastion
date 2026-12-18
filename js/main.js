@@ -29,7 +29,7 @@ import { sheetHTML } from './sheet.js';
 import { toSave, fromSave, storeSave, listSaves, loadStored, bindRules } from './saves.js';
 import { Party } from './party.js';
 import { Realtime, randomToken } from './realtime.js';
-import { TabulaBastion, deviceKeys, MODEL as TABULA_MODEL } from './tabula.js';
+import { TabulaBastion, deviceKeys, tabulaPartyParam, MODEL as TABULA_MODEL, MODELS as TABULA_MODELS } from './tabula.js';
 import { createSignIn, CLIENT_ID, describe as describeToken } from './oidc.js';
 import { LiliensternHTTP, createParty as tabulaCreate, takeSeat as tabulaSeat, invite as tabulaInvite } from '../vendor/tabula/lilienstern.js';
 import { detectFormat } from '../vendor/tabula/projection.js';
@@ -89,7 +89,21 @@ function ctx() {
   if (!ctxCache.has(k)) ctxCache.set(k, compileRules(SET, state.settings));
   return ctxCache.get(k);
 }
-const ctxFor = (s) => {
+/**
+ * At a Tabula table, the rules the bastion's attach names (OpenBastion's own, or a shipped
+ * alternative such as Crew and Lair) become this page's, so a player's OpenBastion builds the
+ * same bastion as the master's.
+ */
+function useTableRules(rules) {
+  if (!rules?.packages || CUSTOM.some((p) => !altOf(p))) return;
+  const alts = ALT.filter((a) => rules.packages.some((p) => p.origin === 'shipped' && p.id === packageId(a)));
+  if (alts.map(packageId).join(',') === CUSTOM.map(packageId).join(',')) return;
+  CUSTOM = alts.map((p) => ({ dir: p.dir, files: p.files }));
+  SET = makeSet(CUSTOM);
+  ctxCache.clear();
+}
+const ctxFor = (s, rules = null) => {
+  if (rules) useTableRules(rules);
   const k = JSON.stringify([SET.hash, s.settings.preset, s.settings.toggles, s.settings.params]);
   if (!ctxCache.has(k)) ctxCache.set(k, compileRules(SET, s.settings));
   return ctxCache.get(k);
@@ -1713,21 +1727,23 @@ const tabSwitch = (k) => store.get(`openbastion.tabula.${k}`) !== 'off';
 const tabServer = () => params.get('tabula') || store.get('openbastion.tabula.server') || TABULA_SERVER;
 const sheetKey = (pid) => `openbastion.tabula.sheet.${pid}`;
 
-async function tabulaModel() {
-  tabModel ||= JSON.parse(await readText('vendor/tabula/models/dnd-5.2/model.json'));
-  return tabModel;
+/** A table's system model: dnd-5.2 (a bastion), or blades (a crew's lair, the Crew and Lair rules). */
+async function tabulaModel(id = TABULA_MODEL) {
+  tabModel ||= {};
+  tabModel[id] ||= JSON.parse(await readText(`vendor/tabula/models/${id}/model.json`));
+  return tabModel[id];
 }
 
 /** Joins table `pid` on server `url` with the signed-in user's token. */
 async function startTabula({ url = tabServer(), pid }) {
   if (!signIn.token) throw new Error(L('Sign in first', 'Prima accedi'));
-  const model = await tabulaModel();
   const http = new LiliensternHTTP({ url, token: () => signIn.token });
   const me = await http.raw('GET', '/me');
   if (me.status !== 200) throw new Error(me.body?.why || `${me.status}`);
   const party = await http.raw('GET', `/parties/${encodeURIComponent(pid)}`);
   if (party.status !== 200) throw new Error(party.body?.why || `${party.status}`);
-  if (party.body.model !== TABULA_MODEL) throw new Error(L(`This table plays ${party.body.model}: a bastion is a holding of a fifth-edition (dnd-5.2) table`, `Questo tavolo gioca a ${party.body.model}: un bastione è un possedimento di un tavolo di quinta edizione (dnd-5.2)`));
+  if (!TABULA_MODELS.includes(party.body.model)) throw new Error(L(`This table plays ${party.body.model}: a bastion is a holding of a fifth-edition (dnd-5.2) table, a crew's lair of a Blades in the Dark (blades) one`, `Questo tavolo gioca a ${party.body.model}: un bastione è un possedimento di un tavolo di quinta edizione (dnd-5.2), un covo di uno di Blades in the Dark (blades)`));
+  const model = await tabulaModel(party.body.model);
   const user = me.body.user;
   const keys = await deviceKeys(store, user);
   let sheets = null;
@@ -1834,7 +1850,7 @@ function wireTabula(p) {
   if ($('bTabLeave')) $('bTabLeave').onclick = () => { stopTabula(); toast(L('You left the table: the bastion stays in your saves', 'Hai lasciato il tavolo: il bastione resta nei tuoi salvataggi')); };
   if ($('bTabAttach')) $('bTabAttach').onclick = async () => {
     try {
-      const fresh = createBastion(ctx(), { seed: String(Math.floor(Math.random() * 1e9)), name: state.name, preset: state.settings.preset, toggles: state.settings.toggles, params: state.settings.params, turnDays: state.settings.turnDays });
+      const fresh = createBastion(ctx(), { seed: String(Math.floor(Math.random() * 1e9)), name: state.name, preset: state.settings.preset, toggles: state.settings.toggles, params: state.settings.params, turnDays: state.settings.turnDays, ...(state.site === 'building' ? { site: 'building', style: state.plan?.style } : {}) });
       await tab.attach(fresh, ctx());
     } catch (err) { toast(err.message, 'bad', 6000); }
   };
@@ -1921,7 +1937,8 @@ function openTabula() {
   const join = (pid) => startTabula({ url: url(), pid }).then(() => { closeModal(); toast(L('At the table', 'Al tavolo')); });
   $('tCreate').onclick = () => busy(async () => {
     const name = $('tName').value.trim() || state.name;
-    const p = await tabulaCreate({ url: url(), token: () => signIn.token, name, model: TABULA_MODEL, ruleset: 'dnd5e' });
+    // A crew's lair (the Crew and Lair rules) sits at a Blades in the Dark table; a bastion at a fifth-edition one.
+    const p = await tabulaCreate({ url: url(), token: () => signIn.token, name, ...(ctx().crew ? { model: 'blades', ruleset: 'bitd' } : { model: TABULA_MODEL, ruleset: 'dnd5e' }) });
     await join(p.id);
   });
   $('tOpen').onclick = () => busy(async () => { const pid = $('tPid').value.trim(); if (pid) await join(pid); });
@@ -2474,8 +2491,17 @@ async function boot() {
     render();
     joinRoom(join, null);
   }
+  // ?party=<id> (and ?tabula=<server>): a Tabula table to open, as Tabula for Foundry VTT's
+  // "Open in OpenBastion" links: at once when signed in, else the table dialog, filled in.
+  const tpid = tabulaPartyParam(params);
+  if (tpid && !join) {
+    ui.tab = 'party';
+    store.set('openbastion.tabula.last', tpid);
+    if (signIn.token && describeToken(signIn.token)?.valid) startTabula({ pid: tpid }).catch((err) => { toast(err.message, 'bad', 7000); openTabula(); });
+    else openTabula();
+  }
   // ?site=building asks for a one-building bastion: the welcome offers it (a saved one is kept).
-  if ((!saved || (siteWanted() === 'building' && saved.state.site !== 'building')) && !join) welcome();
+  if ((!saved || (siteWanted() === 'building' && saved.state.site !== 'building')) && !join && !tpid) welcome();
   void opened;
   window.__openbastion = {
     get state() { return state; }, get ctx() { return ctx(); }, get ui() { return ui; }, get party() { return party; }, get tabula() { return tab; }, openTabula, startTabula, stopTabula, signIn,

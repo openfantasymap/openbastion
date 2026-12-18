@@ -212,7 +212,14 @@ countryside.
   unchanged; a table is an additional mode. Signing in uses the group's identity provider (AOTM's,
   auth.fantasymaps.org) once OpenBastion has an OIDC client there (`CLIENT_ID` in `js/oidc.js`,
   or `?oidc_client=`, with `oidc-callback.html` as its redirect URI); until then a token can be
-  pasted. `?tabula=<server URL>` uses another Lilienstern server.
+  pasted. `?tabula=<server URL>` uses another Lilienstern server; `?party=<table id>` opens that
+  table (at once when signed in, else the table dialog filled in), which is how Tabula for
+  Foundry VTT's "Open in OpenBastion" links a holding. **A crew's lair** (the Crew and Lair rules)
+  sits at a Blades in the Dark table (Tabula's `blades` model) instead: it is attached as a
+  holding of type `lair`, the master's scores are orders, the table's downtime phases are the
+  lair's turns ("End downtime" passes one), and after each the master's OpenBastion reports the
+  turn and raises the table tracks that moved (heat, wanted, rep, tier, hold). A player's
+  OpenBastion takes the rules the table's lair or bastion was attached with.
 * **On paper.** Menu › Print the bastion sheet: one page with pictures of both levels, the
   facilities, hirelings, stores, defenders and defence, what waits, the rules and the attribution,
   then the turn log. It is laid out for black and white; the browser's print saves it as a PDF.
@@ -252,8 +259,10 @@ LIL_BIN=/path/to/lilienstern-server npm test   # also the Tabula round trip agai
 | `js/dorf/`, `js/delve/` | copied from OpenDorf and OpenDelve (`tools/vendor.sh`) |
 | `js/glassbox/` | GlassBox's JavaScript port, its TOML reader and parameters, as OpenStrata carries them |
 | `js/realtime.js` | Lilienstern's realtime client |
-| `js/tabula.js`, `js/oidc.js`, `oidc-callback.html` | a bastion at a Tabula table: the bastion as the replay of the party log, the master's reports, decisions and transfers, a player's sheet; signing in (OIDC with PKCE) and its callback page |
-| `vendor/tabula/` | Tabula's reference library and the `dnd-5.2` model, copied from table-protocol (its README says which commit) |
+| `js/tabula.js`, `js/oidc.js`, `oidc-callback.html` | a bastion at a Tabula table: the master's reports, decisions and transfers, a player's sheet; signing in (OIDC with PKCE) and its callback page |
+| `js/replay.js` | the bastion as the replay of a party log: pure, shared with other readers (Tabula for Foundry VTT vendors it with the engine) |
+| `js/storeyplan.js` | one storey of a building's blueprint as a black-and-white SVG plan: stands alone (the sheet's plans, and Tabula for Foundry VTT's) |
+| `vendor/tabula/` | Tabula's reference library and the `dnd-5.2` and `blades` models, copied from table-protocol (its README says which commit) |
 | `tests/glassbox/`, `tools/glassbox-conformance/` | GlassBox's conformance scenarios, and the runner that checks them against the crate |
 | `tools/balance.mjs` | bots run bastions for months at each preset and report coin, goods, events and losses |
 

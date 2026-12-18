@@ -18,7 +18,8 @@ import { shippedSet, ctxFor, root } from './helpers.mjs';
 import { compileRules } from '../js/package.js';
 import { createBastion, fingerprint } from '../js/engine.js';
 import { aboveSpots, forget } from '../js/places.js';
-import { TabulaBastion, daysOf, toTabula, fromTabula } from '../js/tabula.js';
+import { TabulaBastion, daysOf, toTabula, fromTabula, tabulaPartyParam } from '../js/tabula.js';
+import { BastionReplay, downtimesOf } from '../js/replay.js';
 import { createParty, invite, takeSeat } from '../vendor/tabula/lilienstern.js';
 import { MockAOTM } from '../vendor/tabula/mock/aotm.js';
 import { MockRelay } from '../vendor/tabula/mock/relay.js';
@@ -45,6 +46,11 @@ test('daysOf and item ids', () => {
   assert.equal(daysOf(model, { by: [{ unit: 'score', n: 1 }] }), 0);
   assert.equal(toTabula(POTION), 'srd:potion-of-healing');
   assert.equal(fromTabula('srd:potion-of-healing'), POTION);
+  assert.equal(downtimesOf({ by: [{ unit: 'downtime', n: 2 }, { unit: 'day', n: 3 }] }), 2);
+  const q = (s) => new URLSearchParams(s);
+  assert.equal(tabulaPartyParam(q('?party=p-ab12cd&tabula=https://x')), 'p-ab12cd');
+  assert.equal(tabulaPartyParam(q('?party=../x')), null);
+  assert.equal(tabulaPartyParam(q('')), null);
 });
 
 async function settle(...bs) {
@@ -138,8 +144,14 @@ async function roundTrip({ tableFor, cid }) {
   assert.equal(notes.find((n) => n.title === 'A note in the herb basket').text, 'The well behind the hall is not dry.');
   assert.ok(!JSON.stringify(await wenna.table.client.entries()).includes('not dry'));
 
-  // Everyone agrees.
+  // Everyone agrees: also a reader that only replays the log (as Tabula for Foundry VTT does,
+  // with js/replay.js and the engine vendored), knowing nothing but the entries.
   assert.equal(fingerprint(wenna.state), fingerprint(mira.state));
+  const reader = new BastionReplay({ model, ctxFor: C, seats: () => mira.st.seats });
+  for (const e of await mira.table.client.entries()) reader.fold(e);
+  assert.equal(reader.fingerprint(), fingerprint(mira.state), 'a reader of the log has the same bastion');
+  assert.equal(reader.lastReport().matches, true, 'and agrees with the master\'s report');
+  assert.ok(reader.orders.some((o) => o.order.op === 'order' && o.order.order === 'brew' && o.by === cid && o.ok), 'the player\'s order, by her character');
   assert.ok(verifyChain(await wenna.table.client.entries()).ok);
   assert.deepEqual(notices.mira.filter((n) => n.t === 'error' || n.t === 'refused'), []);
   mira.close();
