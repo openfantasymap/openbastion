@@ -940,6 +940,53 @@ export class BuildingView {
     loop();
   }
 
+  /**
+   * One storey seen straight from above, cut away at that storey, for a Foundry scene
+   * (js/foundry.js): squares x0 to x0 + cols and y0 to y0 + rows, `px` pixels a square (at most
+   * 4096 a side), by day and furnished. The view is put back as it was afterwards.
+   */
+  async snapshotTopDown(state, ctx, storey, x0, y0, cols, rows, px = 100, quality = 0.86) {
+    await this.preload();
+    const keep = { ...this.opts };
+    const k = Math.max(8, Math.min(px, 4096 / cols, 4096 / rows));
+    const w = Math.round(cols * k);
+    const h = Math.round(rows * k);
+    const cx = x0 + cols / 2;
+    const cz = y0 + rows / 2;
+    const cam = new THREE.OrthographicCamera(-cols / 2, cols / 2, rows / 2, -rows / 2, 1, 300);
+    cam.position.set(cx, storey * H + 80, cz);
+    cam.up.set(0, 0, -1);
+    cam.lookAt(cx, storey * H, cz);
+    const fog = this.scene.fog;
+    const sun = this.sun;
+    const shadow = { left: sun.shadow.camera.left, right: sun.shadow.camera.right, top: sun.shadow.camera.top, bottom: sun.shadow.camera.bottom, far: sun.shadow.camera.far };
+    const ratio = this.renderer.getPixelRatio();
+    try {
+      this.setOptions({ storey, night: false, furniture: true });
+      this.sync(state, ctx, { force: true });
+      this.scene.fog = null;
+      const span = Math.max(cols, rows) / 2 + 4;
+      Object.assign(sun.shadow.camera, { left: -span, right: span, top: span, bottom: -span, far: 300 });
+      sun.shadow.camera.updateProjectionMatrix();
+      sun.position.set(cx - 14, storey * H + 30, cz + 18);
+      sun.target.position.set(cx, storey * H, cz);
+      this.renderer.setPixelRatio(1);
+      this.renderer.setSize(w, h, false);
+      this.renderer.render(this.scene, cam);
+      return this.canvas.toDataURL('image/jpeg', quality);
+    } catch {
+      return null;
+    } finally {
+      this.scene.fog = fog;
+      Object.assign(sun.shadow.camera, shadow);
+      sun.shadow.camera.updateProjectionMatrix();
+      this.renderer.setPixelRatio(ratio);
+      this.setOptions(keep);
+      this.sync(state, ctx, { force: true });
+      this.resize();
+    }
+  }
+
   /** A picture of the building, for the printed sheet. */
   snapshot(w = 900, h = 560) {
     const keep = { ...this.cam, target: this.cam.target.clone() };

@@ -16,7 +16,7 @@ const CORE = [
   './', 'index.html', 'style.css', 'manifest.webmanifest', 'achievements.json',
   'js/main.js', 'js/views.js', 'js/loadmodel.js', 'js/retry.js', 'js/engine.js', 'js/package.js', 'js/places.js', 'js/script.js', 'js/schema.js', 'js/dice.js',
   'js/party.js', 'js/saves.js', 'js/sheet.js', 'js/text.js', 'js/i18n.js', 'js/realtime.js', 'js/wavedash.js', 'js/install.js',
-  'js/blueprint.js', 'js/building/view.js', 'js/building/editor.js', 'js/building/furnish.js', 'js/building/dwellings.js', 'data/furnishing.json',
+  'js/blueprint.js', 'js/building/view.js', 'js/building/editor.js', 'js/building/furnish.js', 'js/building/dwellings.js', 'data/furnishing.json', 'js/foundry.js', 'js/ofm-scene.js',
   'js/book.js', 'js/editor.js', 'js/library.js', 'js/plan.js', 'js/paste.js', 'js/pastebox.js', 'js/extract.js', 'js/openrouter.js', 'openrouter-callback.html',
   'js/tabula.js', 'js/replay.js', 'js/storeyplan.js', 'js/oidc.js', 'oidc-callback.html', 'vendor/tabula/lilienstern.js', 'vendor/tabula/client.js', 'vendor/tabula/envelope.js', 'vendor/tabula/table.js',
   'vendor/tabula/patch.js', 'vendor/tabula/projection.js', 'vendor/tabula/seal.js', 'vendor/tabula/canonical.js', 'vendor/tabula/calendar.js', 'vendor/tabula/holding.js',

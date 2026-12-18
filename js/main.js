@@ -14,6 +14,8 @@ import * as BP from './blueprint.js';
 import { BuildingView, STYLE } from './building/view.js';
 import { PlanEditor } from './building/editor.js';
 import { importDwellings, exportDwellings } from './building/dwellings.js';
+import { toFoundryScene, exportableStoreys, FOUNDRY_EXPORT } from './foundry.js';
+import { sceneCode, sceneFile, sceneFileName, sceneSummary } from './ofm-scene.js';
 import { storeyName } from './plan.js';
 import { Library } from './library.js';
 import { openEditor } from './editor.js';
@@ -1323,6 +1325,7 @@ function openMenu() {
     <button id="mLocation">${esc(t('location'))}</button>
     <button id="mTabula">${L('Party: connect to a Tabula table', 'Gruppo: collegati a un tavolo Tabula')}</button>
     ${isBuilding() ? `<button id="mDwIn">${L('Import a Dwellings plan', 'Importa una pianta di Dwellings')}</button><button id="mDwOut">${L('Export the plan for Dwellings', 'Esporta la pianta per Dwellings')}</button>` : ''}
+    ${isBuilding() && foundryOn() ? `<button id="mFoundry">${L('Export to Foundry…', 'Esporta per Foundry…')}</button>` : ''}
     <button id="mHelp">${esc(t('help'))}</button>
     <button id="mAch">${esc(t('achievements'))}</button>
     <button id="mAbout">${esc(t('about'))}</button>
@@ -1339,6 +1342,7 @@ function openMenu() {
   };
   $('mSettings').onclick = openSettings;
   if ($('mDwIn')) $('mDwIn').onclick = openDwellings;
+  if ($('mFoundry')) $('mFoundry').onclick = () => openFoundry();
   if ($('mDwOut')) $('mDwOut').onclick = () => { download(`${state.name.replace(/[^\w-]+/g, '_')}.dwellings.json`, JSON.stringify(exportDwellings(state.plan, (r) => roomName(r)), null, 1)); toast(L('Exported in the format of watabou’s Dwellings', 'Esportata nel formato di Dwellings di watabou')); };
   $('mRules').onclick = openRules;
   $('mLocation').onclick = openLocation;
@@ -1999,6 +2003,48 @@ const fitWord = (x) => ({ refuse: L('refuse', 'rifiuta'), warn: L('warn only', '
 const KIND_WORDS = () => ({ room: L('Room', 'Stanza'), tower: L('Tower', 'Torre'), yard: L('Yard', 'Cortile') });
 const STYLE_NAMES = () => ({ stone: L('Stone keep', 'Mastio di pietra'), timber: L('Timber hall', 'Sala di legno'), dwarven: L('Dwarven hold', 'Rocca nanica'), elven: L('Elven spire', 'Guglia elfica'), desert: L('Desert fort', 'Forte del deserto') });
 
+// ---- Export to Foundry: one storey as a Foundry VTT scene (js/foundry.js). Can be switched off
+// (FOUNDRY_EXPORT in js/foundry.js, or ?foundry=off).
+const foundryOn = () => FOUNDRY_EXPORT && params.get('foundry') !== 'off';
+
+async function openFoundry(storey = null) {
+  const storeys = exportableStoreys(state.plan);
+  if (!storeys.length) { toast(L('Draw a room first.', 'Disegna prima una stanza.'), 'bad'); return; }
+  const s = storey ?? (storeys.includes(0) ? 0 : storeys[0]);
+  let scene;
+  try {
+    scene = toFoundryScene(state, {
+      storey: s, ctx: ctx(), furnishing: bview?.furnishing, nameOf: (r) => roomName(r),
+      storeyName: (n) => storeyName(n, getLang()), title: state.name, link: location.origin + location.pathname + '?site=building',
+    });
+  } catch (err) { toast(err.message, 'bad'); return; }
+  const n = sceneSummary(scene);
+  modal(`<h2>${L('Export to Foundry', 'Esporta per Foundry')}</h2>
+    <p>${L('Play a storey of the building on a virtual tabletop: walls, doors, windows and lamplight come with it, a square is 5 feet.', 'Gioca un piano dell’edificio su un tavolo virtuale: muri, porte, finestre e lumi vengono con lui, un quadretto è 5 piedi.')}</p>
+    <div class="lang">${L('Storey', 'Piano')}: ${storeys.map((k) => `<button data-storey="${k}" class="${k === s ? 'on' : ''}">${esc(storeyName(k, getLang()))}</button>`).join('')}</div>
+    <p class="hint">${esc(`${n.size} ${L('squares', 'quadretti')} · ${n.walls} ${L('walls', 'muri')} · ${n.doors} ${L('doors', 'porte')} · ${n.lights} ${L('lights', 'luci')}`)}</p>
+    <div class="menu">
+      <button id="fdFile">${L('Download the scene file (with the 3D view from above)', 'Scarica il file della scena (con la vista 3D dall’alto)')}</button>
+      <button id="fdCode">${L('Copy the scene code', 'Copia il codice della scena')}</button>
+    </div>
+    <textarea id="fdText" class="scene-code" rows="3" readonly aria-label="${L('Scene code', 'Codice della scena')}">…</textarea>
+    <p class="hint">${L('In Foundry VTT, with the <b>FantasyMaps Map Canvas</b> module (2.1 or later): Create Scene → <i>From one of our games</i>, then drop the file or paste the code. The file carries the storey as the 3D view draws it; the code is shorter and gets a drawn plan.', 'In Foundry VTT, con il modulo <b>FantasyMaps Map Canvas</b> (2.1 o successivo): Crea scena → <i>Da uno dei nostri giochi</i>, poi trascina il file o incolla il codice. Il file porta il piano come lo disegna la vista 3D; il codice è più corto e ha una pianta disegnata.')}</p>`);
+  for (const b of document.querySelectorAll('[data-storey]')) b.onclick = () => openFoundry(Number(b.dataset.storey));
+  const code = await sceneCode(scene);
+  if ($('fdText')) $('fdText').value = code;
+  $('fdCode').onclick = () => copy(code);
+  $('fdFile').onclick = async () => {
+    $('fdFile').disabled = true;
+    let picture = null;
+    try {
+      const [x0, y0] = scene.origin;
+      picture = await bview?.snapshotTopDown(state, ctx(), s, x0, y0, scene.size[0], scene.size[1], 100);
+    } catch (err) { console.warn('top-down picture', err); }
+    download(sceneFileName(scene), sceneFile(scene, picture));
+    if ($('fdFile')) $('fdFile').disabled = false;
+  };
+}
+
 /** A room's name: its own, else its facility's, else "Room 3". */
 function roomName(r) {
   if (r.name) return r.name;
@@ -2503,7 +2549,7 @@ async function boot() {
   // ?site=building asks for a one-building bastion: the welcome offers it (a saved one is kept).
   if ((!saved || (siteWanted() === 'building' && saved.state.site !== 'building')) && !join && !tpid) welcome();
   void opened;
-  window.__openbastion = {
+  window.__openbastion = { openFoundry, toFoundryScene,
     get state() { return state; }, get ctx() { return ctx(); }, get ui() { return ui; }, get party() { return party; }, get tabula() { return tab; }, openTabula, startTabula, stopTabula, signIn,
     screenOf: (key) => views.screenOf(key, state), dock: () => $('dock').getBoundingClientRect(),
     act, switchView, setMode, placeAt, tapAt, openFacility, printSheet, views, fingerprint: () => fingerprint(state), render, newBastion, welcome, openMenu, openSettings, openRules, applyRules, importRules, startParty, joinRoom, openRoom, aboveSpots, belowSpots, selectPlace: (key) => { ui.card = key; render(); },

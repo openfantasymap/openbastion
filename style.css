@@ -633,3 +633,6 @@ button.pb-pick.on, button.pb-pick.on:hover:not(:disabled) { background: #2f6f8f;
   .crew-claim b { font-size: .7rem; }
   .crew-head { grid-template-columns: 1fr 1fr; }
 }
+
+/* Export to Foundry: the scene code, to copy */
+.scene-code { width: 100%; box-sizing: border-box; margin: 8px 0 0; font: 11px/1.35 ui-monospace, monospace; color: var(--ink); background: var(--paper); border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; resize: none; word-break: break-all; }
